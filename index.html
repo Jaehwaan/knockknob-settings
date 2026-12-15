@@ -184,7 +184,7 @@ function handle(c, text) {
   try { msg = JSON.parse(text); } catch (_) { log(text); return; }
   if (msg.type === 'settings') {
     board = msg;
-    if (msg.threshold_mv !== undefined) { if (!dirty) { graph.threshold = Number(msg.threshold_mv); graph.scale = 1; } $('thr').textContent = msg.threshold_mv + ' mV' + (msg.gain ? ` · 감도 ×${msg.gain}` : ''); $('graphNote').textContent = ''; }
+    if (msg.threshold_mv !== undefined) { graph.threshold = dirty && Number($('thrIn').value) > 0 ? Number($('thrIn').value) : Number(msg.threshold_mv); graph.scale = dirty && msg.gain ? Number($('gain').value) / msg.gain : 1; $('thr').textContent = msg.threshold_mv + ' mV' + (msg.gain ? ` · 감도 ×${msg.gain}` : ''); $('graphNote').textContent = ''; }
     $('code').textContent = `보드 코드: ${msg.code} · 이름 ${msg.name}`;
     log(text);
     answer(c, 'settings', msg);
