@@ -121,7 +121,7 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <input type="number" id="thrIn" min="3" max="1000" step="1" disabled> <span>mV</span>
   </div>
   <div class="row" style="margin-top:8px"><label><input type="checkbox" id="filter" disabled checked> 자동 잡음 필터(권장)</label></div>
-  <p class="hint">켜 두면: 주변 진동(타자 등)을 계속 학습해 문턱을 저절로 올리고, 1ms짜리 튐과 0.4초 넘는 흔들림은 노크로 세지 않고, 노크 앞뒤 0.1초 안의 재튐은 한 번으로 묶습니다. 빨간 점선이 움직이는 것은 이 필터 때문입니다.</p>
+  <p class="hint">켜 두면: 주변 진동(타자 등)을 계속 학습해 문턱을 저절로 올리고, 0.8초 넘게 이어지는 흔들림은 노크로 세지 않습니다. 노크 판정은 전자드럼 트리거 방식입니다 — 시작 뒤 0.003초 안의 최고값으로 바로 세고, 직전 노크의 잔울림 곡선 아래 출렁임과 마스크 시간 안의 재튐은 무시해서 빠른 연속 노크도 하나씩 셉니다. 빨간 점선이 움직이는 것은 이 필터 때문입니다.</p>
   <div class="row" style="margin-top:10px"><button id="applyKnock" disabled>적용(시험)</button><button class="primary" id="saveKnock2" disabled>보드에 저장</button></div>
   <p class="hint">적용하고 책상을 노크해 보세요. 노크 때만 파란 줄이 생기면 저장합니다.</p>
   </details>
@@ -296,7 +296,7 @@ function handle(c, text) {
       st.innerHTML = `✓ 감도 ×${msg.gain} · 문턱 <b>${msg.threshold_mv} mV</b><br>`
         + `조용할 때 ${msg.quiet} · 생활 진동 ${msg.activity90}(최고 ${msg.activity_max}, ${msg.activity_n}번) · 약한 노크 ${msg.weak_med} · 강한 노크 ${msg.strong_med}<br>`
         + (msg.weak_ok ? '약한 노크도 인정합니다.' : '<span class="bad">약한 노크는 생활 진동과 비슷해서 인정하지 않도록 맞췄습니다(보통 이상 세기로 노크).</span>') + '<br>'
-        + `두 번 ${msg.double_ok}/3 · 세 번 ${msg.triple_ok}/3 · 다섯 번 ${msg.five_ok}/2 정확히 잡힘 · 연속 간격 ${msg.gap_min}~${msg.gap_max}ms → 잔울림 묶기 ${msg.ring_ms}ms · 잠금 ${msg.hold_ms}ms · 확정 대기 ${msg.wait_ms}ms<br>`
+        + `두 번 ${msg.double_ok}/3 · 세 번 ${msg.triple_ok}/3 · 다섯 번 ${msg.five_ok}/2 정확히 잡힘 · 연속 간격 ${msg.gap_min}~${msg.gap_max}ms → 잔울림 곡선 ${msg.ring_ms}ms · 마스크 ${msg.hold_ms}ms · 확정 대기 ${msg.wait_ms}ms<br>`
         + '마음에 들면 ‘결과를 보드에 저장’';
       st.className = 'good'; dirty = false;
     } else if (msg.phase === 'fail') {
@@ -320,7 +320,7 @@ function handle(c, text) {
     log(text);
   } else if (msg.type === 'knock_reject') {
     graph.mark('reject'); log(text);
-    $('lastAction').textContent = `걸러냄: ${msg.why === 'spike' ? '아주 짧은 튐' : '너무 긴 흔들림'} (최고 ${msg.peak_mv})`;
+    $('lastAction').textContent = `걸러냄: 너무 긴 흔들림 (세기 ${msg.peak_mv})`;
   } else if (msg.type === 'knock_action' || msg.type === 'knock_drop') {
     $('kcount').textContent = 0;
     if (msg.type === 'knock_action') {
