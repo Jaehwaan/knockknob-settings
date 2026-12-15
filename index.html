@@ -82,6 +82,7 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <div class="chip"><span>자석</span><strong id="magnet">—</strong></div>
     <div class="chip"><span>블루투스 키보드</span><strong id="ble">—</strong></div>
     <div class="chip"><span>볼륨 키 보낸 수(합계)</span><strong id="steps">—</strong></div>
+    <div class="chip"><span>배터리</span><strong id="bat">—</strong></div>
     <div class="chip"><span>맥미니 기록</span><strong id="logState" class="wait">보드 연결 후 표시</strong></div>
   </div>
 </section>
@@ -228,7 +229,7 @@ function refresh() {
   $('applyKnock').disabled = $('saveKnock2').disabled = !knockOK || working;
   const usb = { idle: ['연결 안 됨', 'bad'], connecting: ['연결 중…', 'wait'], open: ['연결됨', 'good'], closing: ['끊는 중…', 'wait'] }[phase];
   setText('usb', usb[0], usb[1]);
-  if (!open) { setText('magnet', '—'); setText('ble', '—'); $('steps').textContent = '—'; }
+  if (!open) { setText('magnet', '—'); setText('ble', '—'); $('steps').textContent = '—'; setText('bat', '—'); }
   const el = $('state');
   let text = '', cls = '';
   if (note) ({ text, cls } = note);
@@ -277,6 +278,7 @@ function handle(c, text) {
     setText('magnet', msg.magnet ? '정상' : '확인 필요', msg.magnet ? 'good' : 'bad');
     setText('ble', msg.ble === 'connected' ? 'PC에 연결됨' : '연결 기다리는 중', msg.ble === 'connected' ? 'good' : 'wait');
     $('steps').textContent = msg.steps;
+    if (msg.vbat_mv !== undefined) setText('bat', msg.usb ? `${(msg.vbat_mv / 1000).toFixed(2)}V · USB 연결(충전 중이면 높게 나옴)` : `${msg.bat_pct}% · ${(msg.vbat_mv / 1000).toFixed(2)}V`, msg.usb ? 'wait' : msg.bat_pct < 20 ? 'bad' : 'good');
   } else if (msg.type === 'volume') {
     $('steps').textContent = msg.steps;
     $('steps').classList.add('bump'); setTimeout(() => $('steps').classList.remove('bump'), 200);
