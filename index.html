@@ -155,17 +155,6 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <button data-step="10.8" disabled>Windows 맞춤 10.8° (50칸)</button>
   </div>
   <div class="row"><label><input type="checkbox" id="reverse" disabled> 방향 반대로(시계 방향 = 내림)</label></div>
-  <div class="row" style="margin-top:10px">
-    <label for="volMult">한 칸에 볼륨</label>
-    <select id="volMult" disabled>
-      <option value="10">키 1번 (Mac 약 6%, Windows 2%)</option>
-      <option value="20">키 2번 (Windows 4%)</option>
-      <option value="25">키 2·3번 번갈아 (Windows 평균 5%)</option>
-      <option value="30">키 3번 (Windows 6%)</option>
-      <option value="50">키 5번 (Windows 10%)</option>
-    </select>
-  </div>
-  <p class="hint">각도는 그대로 두고, 노브 한 칸마다 볼륨 키를 여러 번 보냅니다. Windows는 키 1번이 2%, Mac은 1/16(약 6%)입니다.</p>
   <div class="row" style="margin-top:14px">
     <button id="apply" disabled>적용(시험해 보기)</button>
     <button class="primary" id="save" disabled>보드에 저장</button>
@@ -229,7 +218,6 @@ function refresh() {
   $('connect').disabled = !supported || phase !== 'idle';
   $('disconnect').disabled = !open;
   [$('apply'), $('save'), $('default'), $('step'), $('reverse'), ...presets].forEach(el => { el.disabled = !open || working; });
-  $('volMult').disabled = !(open && board && board.vol_mult10 !== undefined) || working;
   const knockOK = open && board && board.gain !== undefined;
   [$('gain'), $('thrIn'), $('filter')].forEach(el => { el.disabled = !knockOK || working; });
   const mapOK = open && board && board.act2 !== undefined;
@@ -265,7 +253,6 @@ function fillForm() {   // 사용자가 고치는 중이거나 보내는 중이�
   if (board.gain_max) $('gain').max = board.gain_max;
   if (board.filter !== undefined) $('filter').checked = board.filter;
   if (board.act2 !== undefined) { $('act2').value = board.act2; $('act3').value = board.act3; $('act4').value = board.act4; $('repFrom').value = board.rep_from; $('repAct').value = board.rep_act; mapExample(); }
-  if (board.vol_mult10 !== undefined) $('volMult').value = String(board.vol_mult10);
   if (board.win2 !== undefined) { $('win2').value = board.win2; $('win3').value = board.win3; $('win4').value = board.win4; }
   if (board.gain !== undefined) { $('gain').value = board.gain; $('gainVal').textContent = '×' + board.gain; $('thrIn').value = board.threshold_mv; }
   showStepInfo();
@@ -446,7 +433,6 @@ async function run(kind) {
     const v = Number($('step').value), rev = $('reverse').checked;   // 보내기 전에 한 번에 읽어 둔다
     if (!($('step').value !== '' && v >= 2 && v <= 90)) { note = { text: '✗ 각도는 2~90 사이로 넣으세요.', cls: 'bad' }; refresh(); return; }
     lines = [`SET step_deg ${v}`, `SET reverse ${rev ? 1 : 0}`];
-    if (board && board.vol_mult10 !== undefined) lines.push(`SET vol_mult10 ${$('volMult').value}`);
     if (board && board.gain !== undefined) {   // C09 v4 이상: 노크 감도·문턱도 함께
       const g = Number($('gain').value), t = Number($('thrIn').value);
       if (!(Number.isInteger(t) && t >= 3 && t <= 1000)) { note = { text: '✗ 문턱은 3~1000 사이 정수(mV)로 넣으세요.', cls: 'bad' }; refresh(); return; }
@@ -591,7 +577,6 @@ $('cal').addEventListener('click', async () => {
 });
 $('step').addEventListener('input', edited);
 $('reverse').addEventListener('change', edited);
-$('volMult').addEventListener('change', edited);
 function preview() {   // 적용 전에도 그래프에 새 문턱(빨간 점선)과 새 감도로 키운 신호를 바로 보여 준다
   const t = Number($('thrIn').value);
   if (t > 0) graph.threshold = t;
