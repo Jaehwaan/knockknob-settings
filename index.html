@@ -89,7 +89,7 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
 <div id="tab-knock" class="tabpane">
 <section>
   <h2>노크 신호(실시간)</h2>
-  <p class="hint" style="margin-top:0">압전판이 받는 진동을 0.05초마다 그립니다(최근 10초). 초록 선이 빨간 점선(문턱)을 넘으면 노크로 셉니다. 회색 점선은 손대지 않을 때의 잡음 높이입니다. 노크 횟수별 동작은 아래에서 정합니다.</p>
+  <p class="hint" style="margin-top:0">압전판이 받는 진동을 0.01초마다 그립니다(최근 10초, 보드는 0.001초마다 판단). 초록 선이 빨간 점선(문턱)을 넘으면 노크로 셉니다. 회색 점선은 손대지 않을 때의 잡음 높이입니다. 노크 횟수별 동작은 아래에서 정합니다.</p>
   <div class="graph"><canvas id="knockCanvas"></canvas></div>
   <div class="legend"><span><i style="background:var(--green)"></i>A0 신호(mV)</span><span><i style="background:#e0322b"></i>문턱(이 위로 올라가면 노크)</span><span><i style="background:#8a8a8a"></i>잡음 기준(손대지 않을 때 최고값)</span><span><i style="background:#2f6fd6"></i>노크 1번</span><span><i style="background:#999"></i>노브 돌리는 중이라 무시</span><span><i style="background:#f08a24"></i>필터가 걸러냄(짧은 튐·긴 흔들림)</span></div>
   <div class="chips">
@@ -293,6 +293,7 @@ function handle(c, text) {
     log(text);
   } else if (msg.type === 'knock_reject') {
     graph.mark('reject'); log(text);
+    $('lastAction').textContent = `걸러냄: ${msg.why === 'spike' ? '아주 짧은 튐' : '너무 긴 흔들림'} (최고 ${msg.peak_mv})`;
   } else if (msg.type === 'knock_action' || msg.type === 'knock_drop') {
     $('kcount').textContent = 0;
     if (msg.type === 'knock_action') {
@@ -426,7 +427,7 @@ async function run(kind) {
 
 // ── 노크 실시간 그래프: 최근 10초(0.05초 × 200칸) ──
 const graph = {
-  n: 200, values: [], marks: [], threshold: null, scale: 1, noise: null,
+  n: 1000, values: [], marks: [], threshold: null, scale: 1, noise: null,   // 초당 100칸(C09 v11) × 10초
   thrs: [], nfs: [],
   push(v, thr, nf) { this.values.push(v); this.thrs.push(thr ?? null); this.nfs.push(nf ?? null); this.marks.push(this.pending || null); this.pending = null; if (this.values.length > this.n) { this.values.shift(); this.marks.shift(); this.thrs.shift(); this.nfs.shift(); } },
   mark(kind) { if (this.marks.length) this.marks[this.marks.length - 1] = kind; else this.pending = kind; },
@@ -444,6 +445,7 @@ function drawGraph() {
   [0, top / 2, top].forEach(v => { g.fillText(Math.round(v) + '', 4, y(v) + 4); g.strokeStyle = col('--rule'); g.beginPath(); g.moveTo(40, y(v)); g.lineTo(w - 10, y(v)); g.stroke(); });
   g.fillText('10초 전', 40, h - 4); g.fillText('지금', w - 34, h - 4);
   const off = graph.n - graph.values.length;
+  g.lineWidth = 2;
   graph.marks.forEach((m, i) => { if (!m) return; g.strokeStyle = m === 'held' ? '#999' : m === 'reject' ? '#f08a24' : '#2f6fd6'; g.lineWidth = 2; g.beginPath(); g.moveTo(x(i + off), 8); g.lineTo(x(i + off), h - 18); g.stroke(); });
   const line = (arr, color, width, dash, label, dy) => {   // 시간에 따라 바뀌는 선
     g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.beginPath();
