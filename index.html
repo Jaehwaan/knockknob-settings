@@ -184,7 +184,7 @@ function handle(c, text) {
   try { msg = JSON.parse(text); } catch (_) { log(text); return; }
   if (msg.type === 'settings') {
     board = msg;
-    if (msg.threshold_mv !== undefined) { graph.threshold = Number(msg.threshold_mv); $('thr').textContent = msg.threshold_mv + ' mV' + (msg.gain ? ` · 감도 ×${msg.gain}` : ''); $('graphNote').textContent = ''; }
+    if (msg.threshold_mv !== undefined) { if (!dirty) { graph.threshold = Number(msg.threshold_mv); graph.scale = 1; } $('thr').textContent = msg.threshold_mv + ' mV' + (msg.gain ? ` · 감도 ×${msg.gain}` : ''); $('graphNote').textContent = ''; }
     $('code').textContent = `보드 코드: ${msg.code} · 이름 ${msg.name}`;
     log(text);
     answer(c, 'settings', msg);
@@ -334,7 +334,7 @@ async function run(kind) {
 
 // ── 노크 실시간 그래프: 최근 10초(0.05초 × 200칸) ──
 const graph = {
-  n: 200, values: [], marks: [], threshold: null,
+  n: 200, values: [], marks: [], threshold: null, scale: 1,
   push(v) { this.values.push(v); this.marks.push(this.pending || null); this.pending = null; if (this.values.length > this.n) { this.values.shift(); this.marks.shift(); } },
   mark(kind) { if (this.marks.length) this.marks[this.marks.length - 1] = kind; else this.pending = kind; },
 };
@@ -343,7 +343,8 @@ function drawGraph() {
   if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const css = getComputedStyle(document.documentElement), col = k => css.getPropertyValue(k).trim();
-  const top = Math.max(60, (graph.threshold || 0) * 2, ...graph.values) * 1.1;
+  const vals = graph.values.map(v => v * graph.scale);
+  const top = Math.max(60, (graph.threshold || 0) * 2, ...vals) * 1.1;
   const y = v => h - 18 - (v / top) * (h - 30), x = i => 40 + (i / (graph.n - 1)) * (w - 50);
   g.fillStyle = col('--muted'); g.font = '11px sans-serif';
   [0, top / 2, top].forEach(v => { g.fillText(Math.round(v) + '', 4, y(v) + 4); g.strokeStyle = col('--rule'); g.beginPath(); g.moveTo(40, y(v)); g.lineTo(w - 10, y(v)); g.stroke(); });
@@ -352,7 +353,7 @@ function drawGraph() {
   graph.marks.forEach((m, i) => { if (!m) return; g.strokeStyle = m === 'held' ? '#999' : '#2f6fd6'; g.lineWidth = 2; g.beginPath(); g.moveTo(x(i + off), 8); g.lineTo(x(i + off), h - 18); g.stroke(); });
   if (graph.threshold) { g.strokeStyle = col('--ng'); g.lineWidth = 1.5; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(40, y(graph.threshold)); g.lineTo(w - 10, y(graph.threshold)); g.stroke(); g.setLineDash([]); }
   g.strokeStyle = col('--green'); g.lineWidth = 2; g.beginPath();
-  graph.values.forEach((v, i) => { const px = x(i + off), py = y(v); i ? g.lineTo(px, py) : g.moveTo(px, py); });
+  vals.forEach((v, i) => { const px = x(i + off), py = y(v); i ? g.lineTo(px, py) : g.moveTo(px, py); });
   g.stroke();
   requestAnimationFrame(drawGraph);
 }
@@ -369,8 +370,13 @@ $('save').addEventListener('click', () => { run('save'); });
 $('default').addEventListener('click', () => { run('default'); });
 $('step').addEventListener('input', edited);
 $('reverse').addEventListener('change', edited);
-$('gain').addEventListener('input', () => { $('gainVal').textContent = '×' + $('gain').value; edited(); });
-$('thrIn').addEventListener('input', edited);
+function preview() {   // 적용 전에도 그래프에 새 문턱(빨간 점선)과 새 감도로 키운 신호를 바로 보여 준다
+  const t = Number($('thrIn').value);
+  if (t > 0) graph.threshold = t;
+  graph.scale = board && board.gain ? Number($('gain').value) / board.gain : 1;
+}
+$('gain').addEventListener('input', () => { $('gainVal').textContent = '×' + $('gain').value; edited(); preview(); });
+$('thrIn').addEventListener('input', () => { edited(); preview(); });
 presets.forEach(b => b.addEventListener('click', () => { $('step').value = b.dataset.step; edited(); }));
 refresh();
 </script>
