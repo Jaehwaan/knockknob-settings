@@ -121,8 +121,8 @@ footer{color:var(--muted);font-size:13px}
     <strong id="calState"></strong>
     <p class="hint">① 3초 동안 손대지 않기(잡음 재기) → ② <b>22초 동안 2초마다</b> 2.00에서 0.00으로 줄어드는 타이머가 10번 나옵니다. <b>0.00이 되는 순간</b> 책상을 한 번 노크 → 감도와 문턱이 자동으로 정해집니다. 결과가 좋으면 <b>결과를 보드에 저장</b>. 보드는 켤 때마다 잡음을 재서, 저장된 문턱이 너무 낮으면 그때만 올립니다.</p>
   </div>
-  <details style="margin-top:12px"><summary>직접 조정(고급)</summary>
-  <p class="hint">보통은 자동 맞춤만 쓰면 됩니다. 감도는 그래프를 확대할 뿐 노크와 잡음을 구분하는 힘은 바꾸지 않습니다. 실제로 중요한 것은 문턱입니다.</p>
+  <details id="manual" style="margin-top:12px"><summary>직접 조정(감도·문턱)</summary>
+  <p class="hint">감도를 올리면 그래프의 신호가 커져 작은 차이도 보입니다(신호가 몇 mV로 아주 작을 때 특히). 감도를 올린 뒤 <b>빨간 점선(문턱)을 회색 잡음보다 위, 노크 봉우리보다 아래</b>로 올리면 노크만 잡힙니다. 바꾸면 그래프에 바로 미리 보입니다.</p>
   <div class="row" style="margin-top:8px">
     <label for="gain">감도(배율)</label>
     <input type="range" id="gain" min="1" max="50" step="1" value="1" disabled style="width:220px"> <strong id="gainVal">×1</strong>
@@ -131,7 +131,8 @@ footer{color:var(--muted);font-size:13px}
     <label for="thrIn">문턱</label>
     <input type="number" id="thrIn" min="3" max="1000" step="1" disabled> <span>mV</span>
   </div>
-  <p class="hint">바꾸면 그래프에 바로 미리 보입니다. 위 ‘2. 노브’의 <b>적용</b>·<b>보드에 저장</b>으로 보냅니다.</p>
+  <div class="row" style="margin-top:10px"><button id="applyKnock" disabled>적용(시험)</button><button class="primary" id="saveKnock2" disabled>보드에 저장</button></div>
+  <p class="hint">적용하고 책상을 노크해 보세요. 노크 때만 파란 줄이 생기면 저장합니다.</p>
   </details>
   <p class="hint" id="graphNote">보드 코드 C09 이상에서 그래프가 나옵니다.</p>
 </section>
@@ -172,6 +173,7 @@ function refresh() {
   [$('gain'), $('thrIn')].forEach(el => { el.disabled = !knockOK || working; });
   $('cal').disabled = !(open && board && board.gain_max !== undefined) || working;
   $('saveKnock').disabled = $('cal').disabled;
+  $('applyKnock').disabled = $('saveKnock2').disabled = !knockOK || working;
   const usb = { idle: ['연결 안 됨', 'bad'], connecting: ['연결 중…', 'wait'], open: ['연결됨', 'good'], closing: ['끊는 중…', 'wait'] }[phase];
   setText('usb', usb[0], usb[1]);
   if (!open) { setText('magnet', '—'); setText('ble', '—'); $('steps').textContent = '—'; }
@@ -236,7 +238,16 @@ function handle(c, text) {
     } else if (msg.phase === 'done') {
       countdown.stop(); cue.textContent = '완료'; cue.className = 'cue';
       st.textContent = `✓ 노크 ${msg.good}/10번 잡힘 · 감도 ×${msg.gain} · 잡음 ${msg.noise_max} · 노크 ${msg.knock_med} → 문턱 ${msg.threshold_mv} mV`; st.className = 'good'; dirty = false;
-    } else if (msg.phase === 'fail') { countdown.stop(); cue.textContent = '다시 해 주세요'; cue.className = 'cue'; st.textContent = '✗ ' + msg.msg; st.className = 'bad'; }
+    } else if (msg.phase === 'fail') {
+      countdown.stop(); cue.textContent = '다시 해 주세요'; cue.className = 'cue';
+      const ratio = msg.noise_max ? (msg.knock_med || 0) / msg.noise_max : 0;
+      if (ratio < 1.5) {   // 노크와 잡음 차이가 작다 → 감도 올리기 안내
+        const g = board && board.gain ? board.gain : 1, next = Math.min(50, Math.max(g * 3, g + 2));
+        st.textContent = `✗ 노크(${msg.knock_med || 0})와 잡음(${msg.noise_max})의 차이가 작습니다. 아래 ‘직접 조정’에서 감도를 ×${next} 정도로 올리고 적용한 뒤, 빨간 점선을 회색 점선보다 위로 올려 노크 때만 넘는지 보세요. 그다음 자동 맞춤을 다시 해도 됩니다.`;
+        $('manual').open = true; $('gain').value = next; $('gainVal').textContent = '×' + next; edited(); preview();
+      } else st.textContent = '✗ ' + msg.msg;
+      st.className = 'bad';
+    }
     log(text);
   } else if (msg.type === 'knock') {
     graph.mark(msg.held ? 'held' : 'knock');
@@ -435,6 +446,8 @@ const countdown = {
   },
 };
 $('saveKnock').addEventListener('click', () => { run('save'); });
+$('saveKnock2').addEventListener('click', () => { run('save'); });
+$('applyKnock').addEventListener('click', () => { run('apply'); });
 $('cal').addEventListener('click', async () => {
   if (phase !== 'open' || working) return;
   const c = conn;
