@@ -104,7 +104,7 @@ footer{color:var(--muted);font-size:13px}
   <h2>3. 노크 신호(실시간)</h2>
   <p class="hint" style="margin-top:0">압전판이 받는 진동을 0.05초마다 그립니다(최근 10초). 초록 선이 빨간 점선(문턱)을 넘으면 노크로 셉니다. 회색 점선은 손대지 않을 때의 잡음 높이입니다. 노크 2번 = 음소거, 3번 = 재생/일시정지.</p>
   <div class="graph"><canvas id="knockCanvas"></canvas></div>
-  <div class="legend"><span><i style="background:var(--green)"></i>A0 신호(mV)</span><span><i style="background:#e0322b"></i>문턱(이 위로 올라가면 노크)</span><span><i style="background:#8a8a8a"></i>잡음 기준(손대지 않을 때 최고값)</span><span><i style="background:#2f6fd6"></i>노크 1번</span><span><i style="background:#999"></i>노브 돌리는 중이라 무시</span></div>
+  <div class="legend"><span><i style="background:var(--green)"></i>A0 신호(mV)</span><span><i style="background:#e0322b"></i>문턱(이 위로 올라가면 노크)</span><span><i style="background:#8a8a8a"></i>잡음 기준(손대지 않을 때 최고값)</span><span><i style="background:#2f6fd6"></i>노크 1번</span><span><i style="background:#999"></i>노브 돌리는 중이라 무시</span><span><i style="background:#f08a24"></i>필터가 걸러냄(짧은 튐·긴 흔들림)</span></div>
   <div class="chips">
     <div class="chip"><span>지금 신호</span><strong id="a0now">—</strong></div>
     <div class="chip"><span>문턱(보드 값)</span><strong id="thr">—</strong></div>
@@ -131,6 +131,8 @@ footer{color:var(--muted);font-size:13px}
     <label for="thrIn">문턱</label>
     <input type="number" id="thrIn" min="3" max="1000" step="1" disabled> <span>mV</span>
   </div>
+  <div class="row" style="margin-top:8px"><label><input type="checkbox" id="filter" disabled checked> 자동 잡음 필터(권장)</label></div>
+  <p class="hint">켜 두면: 주변 진동(타자 등)을 계속 학습해 문턱을 저절로 올리고, 1ms짜리 튐과 0.4초 넘는 흔들림은 노크로 세지 않고, 노크 앞뒤 0.1초 안의 재튐은 한 번으로 묶습니다. 빨간 점선이 움직이는 것은 이 필터 때문입니다.</p>
   <div class="row" style="margin-top:10px"><button id="applyKnock" disabled>적용(시험)</button><button class="primary" id="saveKnock2" disabled>보드에 저장</button></div>
   <p class="hint">적용하고 책상을 노크해 보세요. 노크 때만 파란 줄이 생기면 저장합니다.</p>
   </details>
@@ -170,7 +172,7 @@ function refresh() {
   $('disconnect').disabled = !open;
   [$('apply'), $('save'), $('default'), $('step'), $('reverse'), ...presets].forEach(el => { el.disabled = !open || working; });
   const knockOK = open && board && board.gain !== undefined;
-  [$('gain'), $('thrIn')].forEach(el => { el.disabled = !knockOK || working; });
+  [$('gain'), $('thrIn'), $('filter')].forEach(el => { el.disabled = !knockOK || working; });
   $('cal').disabled = !(open && board && board.gain_max !== undefined) || working;
   $('saveKnock').disabled = $('cal').disabled;
   $('applyKnock').disabled = $('saveKnock2').disabled = !knockOK || working;
@@ -198,6 +200,7 @@ function fillForm() {   // 사용자가 고치는 중이거나 보내는 중이�
   $('step').value = board.step_deg;
   $('reverse').checked = board.reverse;
   if (board.gain_max) $('gain').max = board.gain_max;
+  if (board.filter !== undefined) $('filter').checked = board.filter;
   if (board.gain !== undefined) { $('gain').value = board.gain; $('gainVal').textContent = '×' + board.gain; $('thrIn').value = board.threshold_mv; }
   showStepInfo();
 }
@@ -225,7 +228,7 @@ function handle(c, text) {
     $('steps').textContent = msg.steps;
     $('steps').classList.add('bump'); setTimeout(() => $('steps').classList.remove('bump'), 200);
   } else if (msg.type === 'a0') {
-    graph.push(Math.max(0, Number(msg.mv) || 0), null);
+    graph.push(Math.max(0, Number(msg.mv) || 0), msg.thr, msg.nf);
     $('a0now').textContent = msg.mv + ' mV';
   } else if (msg.type === 'cal') {
     const st = $('calState'), cue = $('cue');
@@ -253,6 +256,8 @@ function handle(c, text) {
     graph.mark(msg.held ? 'held' : 'knock');
     if (!msg.held) $('kcount').textContent = msg.n;
     log(text);
+  } else if (msg.type === 'knock_reject') {
+    graph.mark('reject'); log(text);
   } else if (msg.type === 'knock_action' || msg.type === 'knock_drop') {
     $('kcount').textContent = 0;
     if (msg.type === 'knock_action') {
@@ -363,6 +368,7 @@ async function run(kind) {
       const g = Number($('gain').value), t = Number($('thrIn').value);
       if (!(Number.isInteger(t) && t >= 3 && t <= 1000)) { note = { text: '✗ 문턱은 3~1000 사이 정수(mV)로 넣으세요.', cls: 'bad' }; refresh(); return; }
       lines.push(`SET gain ${g}`, `SET threshold_mv ${t}`);
+      if (board.filter !== undefined) lines.push(`SET filter ${$('filter').checked ? 1 : 0}`);
     }
     if (kind === 'save') lines.push('SAVE');
   }
@@ -385,7 +391,8 @@ async function run(kind) {
 // ── 노크 실시간 그래프: 최근 10초(0.05초 × 200칸) ──
 const graph = {
   n: 200, values: [], marks: [], threshold: null, scale: 1, noise: null,
-  push(v) { this.values.push(v); this.marks.push(this.pending || null); this.pending = null; if (this.values.length > this.n) { this.values.shift(); this.marks.shift(); } },
+  thrs: [], nfs: [],
+  push(v, thr, nf) { this.values.push(v); this.thrs.push(thr ?? null); this.nfs.push(nf ?? null); this.marks.push(this.pending || null); this.pending = null; if (this.values.length > this.n) { this.values.shift(); this.marks.shift(); this.thrs.shift(); this.nfs.shift(); } },
   mark(kind) { if (this.marks.length) this.marks[this.marks.length - 1] = kind; else this.pending = kind; },
 };
 function drawGraph() {
@@ -394,13 +401,25 @@ function drawGraph() {
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   const css = getComputedStyle(document.documentElement), col = k => css.getPropertyValue(k).trim();
   const vals = graph.values.map(v => v * graph.scale);
-  const top = Math.max(60, (graph.threshold || 0) * 2, ...vals) * 1.1;
+  const live = !dirty && graph.thrs.some(t => t != null);   // 보드가 보낸 실제 문턱(필터 반영)을 시간에 따라 그린다
+  const top = Math.max(60, (graph.threshold || 0) * 2, ...vals, ...graph.thrs.map(t => (t || 0) * 1.3)) * 1.1;
   const y = v => h - 18 - (v / top) * (h - 30), x = i => 40 + (i / (graph.n - 1)) * (w - 50);
   g.fillStyle = col('--muted'); g.font = '11px sans-serif';
   [0, top / 2, top].forEach(v => { g.fillText(Math.round(v) + '', 4, y(v) + 4); g.strokeStyle = col('--rule'); g.beginPath(); g.moveTo(40, y(v)); g.lineTo(w - 10, y(v)); g.stroke(); });
   g.fillText('10초 전', 40, h - 4); g.fillText('지금', w - 34, h - 4);
   const off = graph.n - graph.values.length;
-  graph.marks.forEach((m, i) => { if (!m) return; g.strokeStyle = m === 'held' ? '#999' : '#2f6fd6'; g.lineWidth = 2; g.beginPath(); g.moveTo(x(i + off), 8); g.lineTo(x(i + off), h - 18); g.stroke(); });
+  graph.marks.forEach((m, i) => { if (!m) return; g.strokeStyle = m === 'held' ? '#999' : m === 'reject' ? '#f08a24' : '#2f6fd6'; g.lineWidth = 2; g.beginPath(); g.moveTo(x(i + off), 8); g.lineTo(x(i + off), h - 18); g.stroke(); });
+  const line = (arr, color, width, dash, label, dy) => {   // 시간에 따라 바뀌는 선
+    g.strokeStyle = color; g.lineWidth = width; g.setLineDash(dash); g.beginPath();
+    let started = false, last = null;
+    arr.forEach((t, i) => { if (t == null) return; const px = x(i + off), py = y(t); started ? g.lineTo(px, py) : g.moveTo(px, py); started = true; last = t; });
+    g.stroke(); g.setLineDash([]);
+    if (last != null) { g.fillStyle = color; g.font = 'bold 13px sans-serif'; g.fillText(label(last), 46, y(last) + dy); }
+  };
+  if (live) {
+    line(graph.nfs, '#8a8a8a', 2, [2, 4], v => `잡음 바닥 ${v}`, 14);
+    line(graph.thrs, '#e0322b', 3, [8, 5], v => `문턱 ${v} mV`, -6);
+  } else {
   if (graph.noise) {   // 잡음 기준선(회색 점선): 손대지 않을 때 신호 최고값
     const nv = graph.noise * graph.scale;
     g.strokeStyle = '#8a8a8a'; g.lineWidth = 2; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(40, y(nv)); g.lineTo(w - 10, y(nv)); g.stroke(); g.setLineDash([]);
@@ -409,6 +428,7 @@ function drawGraph() {
   if (graph.threshold) {   // 문턱선(빨간 점선): 이 위로 올라가면 노크
     g.strokeStyle = '#e0322b'; g.lineWidth = 3; g.setLineDash([8, 5]); g.beginPath(); g.moveTo(40, y(graph.threshold)); g.lineTo(w - 10, y(graph.threshold)); g.stroke(); g.setLineDash([]);
     g.fillStyle = '#e0322b'; g.font = 'bold 13px sans-serif'; g.fillText(`문턱 ${graph.threshold} mV`, 46, y(graph.threshold) - 6);
+  }
   }
   g.strokeStyle = col('--green'); g.lineWidth = 2; g.beginPath();
   vals.forEach((v, i) => { const px = x(i + off), py = y(v); i ? g.lineTo(px, py) : g.moveTo(px, py); });
@@ -465,6 +485,7 @@ function preview() {   // 적용 전에도 그래프에 새 문턱(빨간 점선
 }
 $('gain').addEventListener('input', () => { $('gainVal').textContent = '×' + $('gain').value; edited(); preview(); });
 $('thrIn').addEventListener('input', () => { edited(); preview(); });
+$('filter').addEventListener('change', edited);
 presets.forEach(b => b.addEventListener('click', () => { $('step').value = b.dataset.step; edited(); }));
 refresh();
 </script>
