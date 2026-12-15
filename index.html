@@ -92,23 +92,28 @@ footer{color:var(--muted);font-size:13px}
 
 <section>
   <h2>3. 노크 신호(실시간)</h2>
-  <p class="hint" style="margin-top:0">압전판이 받는 진동을 0.05초마다 그립니다(최근 10초). 선이 점선(기준)을 넘으면 노크로 셉니다. 노크 2번 = 음소거, 3번 = 재생/일시정지.</p>
+  <p class="hint" style="margin-top:0">압전판이 받는 진동을 0.05초마다 그립니다(최근 10초). 초록 선이 빨간 점선(문턱)을 넘으면 노크로 셉니다. 회색 점선은 손대지 않을 때의 잡음 높이입니다. 노크 2번 = 음소거, 3번 = 재생/일시정지.</p>
   <div class="graph"><canvas id="knockCanvas"></canvas></div>
-  <div class="legend"><span><i style="background:var(--green)"></i>A0 신호(mV)</span><span><i style="background:var(--ng)"></i>기준(Threshold)</span><span><i style="background:#2f6fd6"></i>노크 1번</span><span><i style="background:#999"></i>노브 돌리는 중이라 무시</span></div>
+  <div class="legend"><span><i style="background:var(--green)"></i>A0 신호(mV)</span><span><i style="background:#e0322b"></i>문턱(이 위로 올라가면 노크)</span><span><i style="background:#8a8a8a"></i>잡음 기준(손대지 않을 때 최고값)</span><span><i style="background:#2f6fd6"></i>노크 1번</span><span><i style="background:#999"></i>노브 돌리는 중이라 무시</span></div>
   <div class="chips">
     <div class="chip"><span>지금 신호</span><strong id="a0now">—</strong></div>
-    <div class="chip"><span>기준</span><strong id="thr">—</strong></div>
+    <div class="chip"><span>문턱(보드 값)</span><strong id="thr">—</strong></div>
     <div class="chip"><span>세는 중인 노크</span><strong id="kcount">0</strong></div>
     <div class="chip"><span>마지막 동작</span><strong id="lastAction">—</strong></div>
   </div>
   <div class="row" style="margin-top:14px">
     <label for="gain">감도(배율)</label>
-    <input type="range" id="gain" min="1" max="20" step="1" value="1" disabled style="width:180px"> <strong id="gainVal">×1</strong>
+    <input type="range" id="gain" min="1" max="50" step="1" value="1" disabled style="width:220px"> <strong id="gainVal">×1</strong>
   </div>
   <div class="row" style="margin-top:8px">
     <label for="thrIn">문턱</label>
     <input type="number" id="thrIn" min="3" max="1000" step="1" disabled> <span>mV</span>
   </div>
+  <div class="row" style="margin-top:14px">
+    <button class="primary" id="cal" disabled>자동 맞춤(이 책상에 맞추기)</button>
+    <strong id="calState"></strong>
+  </div>
+  <p class="hint">누르면 ① 3초 동안 손대지 않고 기다림(잡음 재기) → ② 10초 동안 평소 세기로 책상을 5번쯤 노크 → 문턱을 자동으로 정합니다. 마음에 들면 <b>보드에 저장</b>을 누르세요. 보드는 켤 때마다 잡음을 재서, 저장된 문턱이 너무 낮으면 그때만 올립니다.</p>
   <p class="hint">감도를 올리면 그래프의 신호가 그만큼 커집니다. 문턱은 가만히 둘 때 신호보다 조금 높게, 노크할 때 신호보다 낮게 맞춥니다. 위 ‘2. 노브’의 <b>적용</b>·<b>보드에 저장</b> 단추가 노브와 노크 값을 함께 보냅니다.</p>
   <p class="hint" id="graphNote">보드 코드 C09 이상에서 그래프가 나옵니다.</p>
 </section>
@@ -147,6 +152,7 @@ function refresh() {
   [$('apply'), $('save'), $('default'), $('step'), $('reverse'), ...presets].forEach(el => { el.disabled = !open || working; });
   const knockOK = open && board && board.gain !== undefined;
   [$('gain'), $('thrIn')].forEach(el => { el.disabled = !knockOK || working; });
+  $('cal').disabled = !(open && board && board.gain_max !== undefined) || working;
   const usb = { idle: ['연결 안 됨', 'bad'], connecting: ['연결 중…', 'wait'], open: ['연결됨', 'good'], closing: ['끊는 중…', 'wait'] }[phase];
   setText('usb', usb[0], usb[1]);
   if (!open) { setText('magnet', '—'); setText('ble', '—'); $('steps').textContent = '—'; }
@@ -170,6 +176,7 @@ function fillForm() {   // 사용자가 고치는 중이거나 보내는 중이�
   if (!board || dirty || working) return;
   $('step').value = board.step_deg;
   $('reverse').checked = board.reverse;
+  if (board.gain_max) $('gain').max = board.gain_max;
   if (board.gain !== undefined) { $('gain').value = board.gain; $('gainVal').textContent = '×' + board.gain; $('thrIn').value = board.threshold_mv; }
   showStepInfo();
 }
@@ -184,7 +191,7 @@ function handle(c, text) {
   try { msg = JSON.parse(text); } catch (_) { log(text); return; }
   if (msg.type === 'settings') {
     board = msg;
-    if (msg.threshold_mv !== undefined) { graph.threshold = dirty && Number($('thrIn').value) > 0 ? Number($('thrIn').value) : Number(msg.threshold_mv); graph.scale = dirty && msg.gain ? Number($('gain').value) / msg.gain : 1; $('thr').textContent = msg.threshold_mv + ' mV' + (msg.gain ? ` · 감도 ×${msg.gain}` : ''); $('graphNote').textContent = ''; }
+    if (msg.threshold_mv !== undefined) { if (msg.noise_mv) graph.noise = Number(msg.noise_mv); graph.threshold = dirty && Number($('thrIn').value) > 0 ? Number($('thrIn').value) : Number(msg.threshold_mv); graph.scale = dirty && msg.gain ? Number($('gain').value) / msg.gain : 1; $('thr').textContent = msg.threshold_mv + ' mV' + (msg.gain ? ` · 감도 ×${msg.gain}` : ''); $('graphNote').textContent = ''; }
     $('code').textContent = `보드 코드: ${msg.code} · 이름 ${msg.name}`;
     log(text);
     answer(c, 'settings', msg);
@@ -199,6 +206,13 @@ function handle(c, text) {
   } else if (msg.type === 'a0') {
     graph.push(Math.max(0, Number(msg.mv) || 0), null);
     $('a0now').textContent = msg.mv + ' mV';
+  } else if (msg.type === 'cal') {
+    const st = $('calState');
+    if (msg.phase === 'noise') { st.textContent = `① 손대지 마세요… ${Math.ceil(msg.left_ms / 1000)}초`; st.className = 'wait'; }
+    else if (msg.phase === 'knock') { st.textContent = `② 지금 책상을 노크하세요! ${Math.ceil(msg.left_ms / 1000)}초 · 잡힌 노크 ${msg.knocks}번`; st.className = 'wait'; }
+    else if (msg.phase === 'done') { st.textContent = `✓ 완료: 잡음 ${msg.noise_max} · 노크 ${msg.knock_med} → 문턱 ${msg.threshold_mv} mV. 마음에 들면 ‘보드에 저장’`; st.className = 'good'; dirty = false; }
+    else if (msg.phase === 'fail') { st.textContent = '✗ ' + msg.msg; st.className = 'bad'; }
+    log(text);
   } else if (msg.type === 'knock') {
     graph.mark(msg.held ? 'held' : 'knock');
     if (!msg.held) $('kcount').textContent = msg.n;
@@ -334,7 +348,7 @@ async function run(kind) {
 
 // ── 노크 실시간 그래프: 최근 10초(0.05초 × 200칸) ──
 const graph = {
-  n: 200, values: [], marks: [], threshold: null, scale: 1,
+  n: 200, values: [], marks: [], threshold: null, scale: 1, noise: null,
   push(v) { this.values.push(v); this.marks.push(this.pending || null); this.pending = null; if (this.values.length > this.n) { this.values.shift(); this.marks.shift(); } },
   mark(kind) { if (this.marks.length) this.marks[this.marks.length - 1] = kind; else this.pending = kind; },
 };
@@ -351,7 +365,15 @@ function drawGraph() {
   g.fillText('10초 전', 40, h - 4); g.fillText('지금', w - 34, h - 4);
   const off = graph.n - graph.values.length;
   graph.marks.forEach((m, i) => { if (!m) return; g.strokeStyle = m === 'held' ? '#999' : '#2f6fd6'; g.lineWidth = 2; g.beginPath(); g.moveTo(x(i + off), 8); g.lineTo(x(i + off), h - 18); g.stroke(); });
-  if (graph.threshold) { g.strokeStyle = col('--ng'); g.lineWidth = 1.5; g.setLineDash([6, 4]); g.beginPath(); g.moveTo(40, y(graph.threshold)); g.lineTo(w - 10, y(graph.threshold)); g.stroke(); g.setLineDash([]); }
+  if (graph.noise) {   // 잡음 기준선(회색 점선): 손대지 않을 때 신호 최고값
+    const nv = graph.noise * graph.scale;
+    g.strokeStyle = '#8a8a8a'; g.lineWidth = 2; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(40, y(nv)); g.lineTo(w - 10, y(nv)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#8a8a8a'; g.font = 'bold 12px sans-serif'; g.fillText(`잡음 기준 ${Math.round(nv)}`, 46, y(nv) + 14);
+  }
+  if (graph.threshold) {   // 문턱선(빨간 점선): 이 위로 올라가면 노크
+    g.strokeStyle = '#e0322b'; g.lineWidth = 3; g.setLineDash([8, 5]); g.beginPath(); g.moveTo(40, y(graph.threshold)); g.lineTo(w - 10, y(graph.threshold)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#e0322b'; g.font = 'bold 13px sans-serif'; g.fillText(`문턱 ${graph.threshold} mV`, 46, y(graph.threshold) - 6);
+  }
   g.strokeStyle = col('--green'); g.lineWidth = 2; g.beginPath();
   vals.forEach((v, i) => { const px = x(i + off), py = y(v); i ? g.lineTo(px, py) : g.moveTo(px, py); });
   g.stroke();
@@ -368,6 +390,12 @@ $('disconnect').addEventListener('click', () => { if (conn) teardown(conn); });
 $('apply').addEventListener('click', () => { run('apply'); });
 $('save').addEventListener('click', () => { run('save'); });
 $('default').addEventListener('click', () => { run('default'); });
+$('cal').addEventListener('click', async () => {
+  if (phase !== 'open' || working) return;
+  const c = conn;
+  try { await request(c, 'CAL', 'reply'); $('calState').textContent = '① 손대지 마세요…'; $('calState').className = 'wait'; }
+  catch (e) { $('calState').textContent = '✗ ' + e.message; $('calState').className = 'bad'; }
+});
 $('step').addEventListener('input', edited);
 $('reverse').addEventListener('change', edited);
 function preview() {   // 적용 전에도 그래프에 새 문턱(빨간 점선)과 새 감도로 키운 신호를 바로 보여 준다
