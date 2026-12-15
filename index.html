@@ -101,6 +101,15 @@ footer{color:var(--muted);font-size:13px}
     <div class="chip"><span>세는 중인 노크</span><strong id="kcount">0</strong></div>
     <div class="chip"><span>마지막 동작</span><strong id="lastAction">—</strong></div>
   </div>
+  <div class="row" style="margin-top:14px">
+    <label for="gain">감도(배율)</label>
+    <input type="range" id="gain" min="1" max="20" step="1" value="1" disabled style="width:180px"> <strong id="gainVal">×1</strong>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label for="thrIn">문턱</label>
+    <input type="number" id="thrIn" min="3" max="1000" step="1" disabled> <span>mV</span>
+  </div>
+  <p class="hint">감도를 올리면 그래프의 신호가 그만큼 커집니다. 문턱은 가만히 둘 때 신호보다 조금 높게, 노크할 때 신호보다 낮게 맞춥니다. 위 ‘2. 노브’의 <b>적용</b>·<b>보드에 저장</b> 단추가 노브와 노크 값을 함께 보냅니다.</p>
   <p class="hint" id="graphNote">보드 코드 C09 이상에서 그래프가 나옵니다.</p>
 </section>
 
@@ -136,6 +145,8 @@ function refresh() {
   $('connect').disabled = !supported || phase !== 'idle';
   $('disconnect').disabled = !open;
   [$('apply'), $('save'), $('default'), $('step'), $('reverse'), ...presets].forEach(el => { el.disabled = !open || working; });
+  const knockOK = open && board && board.gain !== undefined;
+  [$('gain'), $('thrIn')].forEach(el => { el.disabled = !knockOK || working; });
   const usb = { idle: ['연결 안 됨', 'bad'], connecting: ['연결 중…', 'wait'], open: ['연결됨', 'good'], closing: ['끊는 중…', 'wait'] }[phase];
   setText('usb', usb[0], usb[1]);
   if (!open) { setText('magnet', '—'); setText('ble', '—'); $('steps').textContent = '—'; }
@@ -159,6 +170,7 @@ function fillForm() {   // 사용자가 고치는 중이거나 보내는 중이�
   if (!board || dirty || working) return;
   $('step').value = board.step_deg;
   $('reverse').checked = board.reverse;
+  if (board.gain !== undefined) { $('gain').value = board.gain; $('gainVal').textContent = '×' + board.gain; $('thrIn').value = board.threshold_mv; }
   showStepInfo();
 }
 function settle(promise, ms) {   // 정리 중 멈춘 약속을 오래 기다리지 않는다
@@ -172,7 +184,7 @@ function handle(c, text) {
   try { msg = JSON.parse(text); } catch (_) { log(text); return; }
   if (msg.type === 'settings') {
     board = msg;
-    if (msg.threshold_mv !== undefined) { graph.threshold = Number(msg.threshold_mv); $('thr').textContent = msg.threshold_mv + ' mV'; $('graphNote').textContent = ''; }
+    if (msg.threshold_mv !== undefined) { graph.threshold = Number(msg.threshold_mv); $('thr').textContent = msg.threshold_mv + ' mV' + (msg.gain ? ` · 감도 ×${msg.gain}` : ''); $('graphNote').textContent = ''; }
     $('code').textContent = `보드 코드: ${msg.code} · 이름 ${msg.name}`;
     log(text);
     answer(c, 'settings', msg);
@@ -296,7 +308,13 @@ async function run(kind) {
   else {
     const v = Number($('step').value), rev = $('reverse').checked;   // 보내기 전에 한 번에 읽어 둔다
     if (!($('step').value !== '' && v >= 2 && v <= 90)) { note = { text: '✗ 각도는 2~90 사이로 넣으세요.', cls: 'bad' }; refresh(); return; }
-    lines = [`SET step_deg ${v}`, `SET reverse ${rev ? 1 : 0}`].concat(kind === 'save' ? ['SAVE'] : []);
+    lines = [`SET step_deg ${v}`, `SET reverse ${rev ? 1 : 0}`];
+    if (board && board.gain !== undefined) {   // C09 v4 이상: 노크 감도·문턱도 함께
+      const g = Number($('gain').value), t = Number($('thrIn').value);
+      if (!(Number.isInteger(t) && t >= 3 && t <= 1000)) { note = { text: '✗ 문턱은 3~1000 사이 정수(mV)로 넣으세요.', cls: 'bad' }; refresh(); return; }
+      lines.push(`SET gain ${g}`, `SET threshold_mv ${t}`);
+    }
+    if (kind === 'save') lines.push('SAVE');
   }
   working = true; note = { text: kind === 'save' ? '저장하는 중…' : '보내는 중…', cls: 'wait' }; refresh();
   try {
@@ -351,6 +369,8 @@ $('save').addEventListener('click', () => { run('save'); });
 $('default').addEventListener('click', () => { run('default'); });
 $('step').addEventListener('input', edited);
 $('reverse').addEventListener('change', edited);
+$('gain').addEventListener('input', () => { $('gainVal').textContent = '×' + $('gain').value; edited(); });
+$('thrIn').addEventListener('input', edited);
 presets.forEach(b => b.addEventListener('click', () => { $('step').value = b.dataset.step; edited(); }));
 refresh();
 </script>
