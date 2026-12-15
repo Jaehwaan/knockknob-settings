@@ -48,6 +48,8 @@ footer{color:var(--muted);font-size:13px}
 .calbox{margin-top:14px;border:1px solid var(--rule);border-radius:12px;padding:14px}
 .cue{margin:12px 0 8px;border-radius:12px;padding:18px;text-align:center;font-size:26px;font-weight:800;background:var(--pale);color:var(--muted);transition:background .1s}
 .cue.go{background:#e0322b;color:#fff}
+.cue .timer{display:block;font-size:56px;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.cue small{display:block;font-size:15px;font-weight:600}
 .cue.ready{background:#ffe9a8;color:#5a4300}
 .dots{display:flex;gap:6px;justify-content:center;margin-bottom:8px}
 .dots span{width:22px;height:22px;border-radius:50%;border:2px solid var(--rule);font-size:11px;display:flex;align-items:center;justify-content:center}
@@ -117,7 +119,7 @@ footer{color:var(--muted);font-size:13px}
     <div id="cue" class="cue">대기</div>
     <div class="dots" id="dots"></div>
     <strong id="calState"></strong>
-    <p class="hint">① 3초 동안 손대지 않기(잡음 재기) → ② <b>20초 동안 2초마다</b> 화면이 “지금 노크!”로 바뀌고 소리가 나면 그때 책상을 한 번 노크(10번) → 감도와 문턱이 자동으로 정해집니다. 결과가 좋으면 <b>결과를 보드에 저장</b>. 보드는 켤 때마다 잡음을 재서, 저장된 문턱이 너무 낮으면 그때만 올립니다.</p>
+    <p class="hint">① 3초 동안 손대지 않기(잡음 재기) → ② <b>22초 동안 2초마다</b> 2.00에서 0.00으로 줄어드는 타이머가 10번 나옵니다. <b>0.00이 되는 순간</b> 책상을 한 번 노크 → 감도와 문턱이 자동으로 정해집니다. 결과가 좋으면 <b>결과를 보드에 저장</b>. 보드는 켤 때마다 잡음을 재서, 저장된 문턱이 너무 낮으면 그때만 올립니다.</p>
   </div>
   <details style="margin-top:12px"><summary>직접 조정(고급)</summary>
   <p class="hint">보통은 자동 맞춤만 쓰면 됩니다. 감도는 그래프를 확대할 뿐 노크와 잡음을 구분하는 힘은 바꾸지 않습니다. 실제로 중요한 것은 문턱입니다.</p>
@@ -226,17 +228,15 @@ function handle(c, text) {
   } else if (msg.type === 'cal') {
     const st = $('calState'), cue = $('cue');
     if (msg.phase === 'noise') { cue.textContent = `손대지 마세요 · ${Math.ceil(msg.left_ms / 1000)}초`; cue.className = 'cue'; st.textContent = ''; }
-    else if (msg.phase === 'knock' && !cue.classList.contains('go')) { cue.textContent = '준비… 다음 신호에 노크'; cue.className = 'cue ready'; }
-    else if (msg.phase === 'cue') {
-      cue.textContent = `지금 노크! (${msg.n}/${msg.of})`; cue.className = 'cue go'; beep();
-      clearTimeout(cue.t); cue.t = setTimeout(() => { cue.textContent = '준비… 다음 신호에 노크'; cue.className = 'cue ready'; }, 700);
-    } else if (msg.phase === 'hit') {
+    else if (msg.phase === 'knock_start') { countdown.start(performance.now(), msg.first_ms, msg.every_ms, msg.of); }
+    else if (msg.phase === 'cue') { countdown.sync(msg.n); }
+    else if (msg.phase === 'hit') {
       const d = $('dots').children[msg.n - 1];
       if (d) { d.className = msg.peak >= (graph.noise || 0) * 1.3 + 2 ? 'hit' : 'miss'; d.title = msg.peak + ' mV'; }
     } else if (msg.phase === 'done') {
-      cue.textContent = '완료'; cue.className = 'cue';
+      countdown.stop(); cue.textContent = '완료'; cue.className = 'cue';
       st.textContent = `✓ 노크 ${msg.good}/10번 잡힘 · 감도 ×${msg.gain} · 잡음 ${msg.noise_max} · 노크 ${msg.knock_med} → 문턱 ${msg.threshold_mv} mV`; st.className = 'good'; dirty = false;
-    } else if (msg.phase === 'fail') { cue.textContent = '다시 해 주세요'; cue.className = 'cue'; st.textContent = '✗ ' + msg.msg; st.className = 'bad'; }
+    } else if (msg.phase === 'fail') { countdown.stop(); cue.textContent = '다시 해 주세요'; cue.className = 'cue'; st.textContent = '✗ ' + msg.msg; st.className = 'bad'; }
     log(text);
   } else if (msg.type === 'knock') {
     graph.mark(msg.held ? 'held' : 'knock');
@@ -415,22 +415,31 @@ $('disconnect').addEventListener('click', () => { if (conn) teardown(conn); });
 $('apply').addEventListener('click', () => { run('apply'); });
 $('save').addEventListener('click', () => { run('save'); });
 $('default').addEventListener('click', () => { run('default'); });
-let audio = null;
-function beep(vol = 0.2) {   // 노크 신호음(0.12초)
-  try {
-    audio = audio || new AudioContext();
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = 880; g.gain.value = vol; o.connect(g); g.connect(audio.destination);
-    o.start(); o.stop(audio.currentTime + 0.12);
-  } catch (_) {}
-}
+// 자동 맞춤 카운트다운: 2초마다 2.00 → 0.00, 10번. 0.00에 노크. 보드의 cue 신호로 시각을 다시 맞춘다.
+const countdown = {
+  raf: 0,
+  start(t0, first, every, of) { Object.assign(this, { t0, first, every, of }); cancelAnimationFrame(this.raf); this.tick(); },
+  sync(n) { this.t0 = performance.now() - (this.first + (n - 1) * this.every); },   // n번째 신호 = 지금
+  stop() { cancelAnimationFrame(this.raf); },
+  tick() {
+    const el = performance.now() - this.t0, cue = $('cue');
+    const k = Math.max(0, Math.ceil((el - 400 - this.first) / this.every));   // 다음 신호 번호(0부터). 신호 뒤 0.4초까지는 ‘방금’ 신호
+    if (k >= this.of) { cue.innerHTML = '<span class="timer">끝</span><small>결과 계산 중…</small>'; cue.className = 'cue'; return; }
+    const target = this.first + k * this.every, left = target - el;
+    const justHit = left <= 0;
+    const n = k + 1;
+    cue.className = justHit ? 'cue go' : 'cue ready';
+    cue.innerHTML = justHit ? `<span class="timer">0.00</span><small>지금 노크! (${n}/${this.of})</small>`
+      : `<span class="timer">${(Math.max(0, left) / 1000).toFixed(2)}</span><small>0.00이 되는 순간 책상을 노크 (${n}/${this.of})</small>`;
+    this.raf = requestAnimationFrame(() => this.tick());
+  },
+};
 $('saveKnock').addEventListener('click', () => { run('save'); });
 $('cal').addEventListener('click', async () => {
   if (phase !== 'open' || working) return;
   const c = conn;
   $('dots').innerHTML = Array.from({ length: 10 }, (_, i) => `<span>${i + 1}</span>`).join('');
   $('calState').textContent = '';
-  beep(0);   // 첫 클릭 때 소리 권한 열기
   try { await request(c, 'CAL', 'reply'); $('cue').textContent = '손대지 마세요'; }
   catch (e) { $('calState').textContent = '✗ ' + e.message; $('calState').className = 'bad'; }
 });
