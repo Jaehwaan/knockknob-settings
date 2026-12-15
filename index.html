@@ -131,9 +131,10 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
 <section>
   <h2>노크 횟수별 동작</h2>
   <p class="hint" style="margin-top:0">1번 노크는 실수가 많아 항상 무시합니다. 2·3·4번 동작은 반복 시작 횟수보다 적게 노크했을 때, 노크를 멈추고 확정 대기 시간이 지난 뒤 한 번 보냅니다. 반복 규칙은 기다리지 않고 노크마다 바로 보냅니다.</p>
-  <div class="maprow"><label>2번(따당)</label><select class="act" id="act2"></select></div>
-  <div class="maprow"><label>3번(따다당)</label><select class="act" id="act3"></select></div>
-  <div class="maprow"><label>4번</label><select class="act" id="act4"></select></div>
+  <div class="maprow"><label>2번(따당)</label><select class="act" id="act2"></select><span><input type="number" class="win" id="win2" min="200" max="3000" step="50" disabled style="width:90px"> ms 안에 2번</span></div>
+  <div class="maprow"><label>3번(따다당)</label><select class="act" id="act3"></select><span><input type="number" class="win" id="win3" min="200" max="3000" step="50" disabled style="width:90px"> ms 안에 3번</span></div>
+  <div class="maprow"><label>4번</label><select class="act" id="act4"></select><span><input type="number" class="win" id="win4" min="200" max="3000" step="50" disabled style="width:90px"> ms 안에 4번</span></div>
+  <p class="hint">시간은 <b>첫 노크부터 마지막 노크까지</b>입니다. 이보다 늦게 온 노크는 새 묶음의 첫 노크가 됩니다(똑 — 긴 텀 — 똑은 1번 + 1번이라 무시). 한 번 노크한 뒤 0.08초 안의 재튐은 무시합니다.</p>
   <div class="maprow"><label>반복 규칙</label><span><select id="repFrom"></select> 번째 노크부터 <select class="act" id="repAct"></select> 을 <b>노크할 때마다 바로</b> 보냄(그 순간 앞 노크 몫까지, 모두 (횟수 − 1)번)</span></div>
   <p class="hint" id="mapExample"></p>
   <p class="hint">유튜브 키(L·J·K)와 화살표·스페이스는 유튜브 창이 선택돼 있을 때만 듣습니다. 재생/일시정지·음소거·볼륨은 어디서나 됩니다.</p>
@@ -220,6 +221,8 @@ function refresh() {
   [$('gain'), $('thrIn'), $('filter')].forEach(el => { el.disabled = !knockOK || working; });
   const mapOK = open && board && board.act2 !== undefined;
   [$('act2'), $('act3'), $('act4'), $('repFrom'), $('repAct'), $('applyMap'), $('saveMap')].forEach(el => { el.disabled = !mapOK || working; });
+  const winOK = open && board && board.win2 !== undefined;
+  [$('win2'), $('win3'), $('win4')].forEach(el => { el.disabled = !winOK || working; });
   $('cal').disabled = !(open && board && board.gain_max !== undefined) || working;
   $('saveKnock').disabled = $('cal').disabled;
   $('applyKnock').disabled = $('saveKnock2').disabled = !knockOK || working;
@@ -249,6 +252,7 @@ function fillForm() {   // 사용자가 고치는 중이거나 보내는 중이�
   if (board.gain_max) $('gain').max = board.gain_max;
   if (board.filter !== undefined) $('filter').checked = board.filter;
   if (board.act2 !== undefined) { $('act2').value = board.act2; $('act3').value = board.act3; $('act4').value = board.act4; $('repFrom').value = board.rep_from; $('repAct').value = board.rep_act; mapExample(); }
+  if (board.win2 !== undefined) { $('win2').value = board.win2; $('win3').value = board.win3; $('win4').value = board.win4; }
   if (board.gain !== undefined) { $('gain').value = board.gain; $('gainVal').textContent = '×' + board.gain; $('thrIn').value = board.threshold_mv; }
   showStepInfo();
 }
@@ -433,6 +437,7 @@ async function run(kind) {
       lines.push(`SET gain ${g}`, `SET threshold_mv ${t}`);
       if (board.filter !== undefined) lines.push(`SET filter ${$('filter').checked ? 1 : 0}`);
       if (board.act2 !== undefined) lines.push(`SET act2 ${$('act2').value}`, `SET act3 ${$('act3').value}`, `SET act4 ${$('act4').value}`, `SET rep_from ${$('repFrom').value}`, `SET rep_act ${$('repAct').value}`);
+      if (board.win2 !== undefined) for (const k of ['win2', 'win3', 'win4']) { const w = Number($(k).value); if (!(Number.isInteger(w) && w >= 200 && w <= 3000)) { note = { text: '✗ 노크 시간은 200~3000ms 정수로 넣으세요.', cls: 'bad' }; refresh(); return; } lines.push(`SET ${k} ${w}`); }
     }
     if (kind === 'save') lines.push('SAVE');
   }
@@ -555,6 +560,7 @@ const ACTIONS = ['없음', '재생/일시정지', '음소거', '볼륨 올림', 
 document.querySelectorAll('select.act').forEach(sel => { sel.innerHTML = ACTIONS.map((a, i) => `<option value="${i}">${a}</option>`).join(''); sel.addEventListener('change', () => { edited(); mapExample(); }); });
 $('repFrom').innerHTML = '<option value="0">끔</option>' + [2,3,4,5,6,7,8,9,10].map(n => `<option value="${n}">${n}</option>`).join('');
 $('repFrom').addEventListener('change', () => { edited(); mapExample(); });
+document.querySelectorAll('.win').forEach(el => el.addEventListener('input', edited));
 function mapExample() {
   const f = Number($('repFrom').value), a = ACTIONS[Number($('repAct').value)];
   $('mapExample').textContent = f && Number($('repAct').value) ? `예: 따다다다다다다당(8번) → ${f}번째 노크 순간 ${a} ${f - 1}번, 그 뒤 노크마다 1번씩 바로 → 모두 7번` : '';
