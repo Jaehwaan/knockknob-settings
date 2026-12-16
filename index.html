@@ -81,7 +81,7 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <div class="chip"><span>USB</span><strong id="usb" class="bad">연결 안 됨</strong></div>
     <div class="chip"><span>자석</span><strong id="magnet">—</strong></div>
     <div class="chip"><span>블루투스 키보드</span><strong id="ble">—</strong></div>
-    <div class="chip"><span>볼륨 키 보낸 수(합계)</span><strong id="steps">—</strong></div>
+    <div class="chip"><span>노브 키 보낸 수(합계)</span><strong id="steps">—</strong></div>
     <div class="chip"><span>배터리</span><strong id="bat">—</strong></div>
     <div class="chip"><span>맥미니 기록</span><strong id="logState" class="wait">보드 연결 후 표시</strong></div>
   </div>
@@ -131,10 +131,11 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
 
 <section>
   <h2>노크 횟수별 동작</h2>
-  <p class="hint" style="margin-top:0">1번 노크는 실수가 많아 항상 무시합니다. 2·3·4번 동작은 반복 시작 횟수보다 적게 노크했을 때, 노크를 멈추고 확정 대기 시간이 지난 뒤 한 번 보냅니다. 반복 규칙은 기다리지 않고 노크마다 바로 보냅니다.</p>
+  <p class="hint" style="margin-top:0">1번 노크는 실수가 많아 항상 무시합니다. 2·3·4·5번 동작은 반복 시작 횟수보다 적게 노크했을 때, 노크를 멈추고 확정 대기 시간이 지난 뒤 한 번 보냅니다. 반복 규칙은 기다리지 않고 노크마다 바로 보냅니다.</p>
   <div class="maprow"><label>2번(따당)</label><select class="act" id="act2"></select><span><input type="number" class="win" id="win2" min="200" max="3000" step="50" disabled style="width:90px"> ms 안에 2번</span></div>
   <div class="maprow"><label>3번(따다당)</label><select class="act" id="act3"></select><span><input type="number" class="win" id="win3" min="200" max="3000" step="50" disabled style="width:90px"> ms 안에 3번</span></div>
   <div class="maprow"><label>4번</label><select class="act" id="act4"></select><span><input type="number" class="win" id="win4" min="200" max="3000" step="50" disabled style="width:90px"> ms 안에 4번</span></div>
+  <div class="maprow"><label>5번</label><select class="act" id="act5"></select><span><input type="number" class="win" id="win5" min="200" max="3000" step="50" disabled style="width:90px"> ms 안에 5번</span></div>
   <p class="hint">시간은 <b>첫 노크부터 마지막 노크까지</b>입니다. 이보다 늦게 온 노크는 새 묶음의 첫 노크가 됩니다(똑 — 긴 텀 — 똑은 1번 + 1번이라 무시). 한 번 노크한 뒤 0.125초 안의 되튐(손가락·책상이 한 번 더 튀는 것)은 무시합니다.</p>
   <div class="maprow"><label>반복 규칙</label><span><select id="repFrom"></select> 번째 노크부터 <select class="act" id="repAct"></select> 을 <b>노크할 때마다 바로</b> 보냄(그 순간 앞 노크 몫까지, 모두 (횟수 − 1)번)</span></div>
   <p class="hint" id="mapExample"></p>
@@ -146,7 +147,13 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
 <section>
   <h2>노브 설정</h2>
   <div class="row">
-    <label for="step">볼륨 키 1번마다 돌릴 각도</label>
+    <label for="knobMode">노브 기능(켤 때 시작 기능)</label>
+    <select id="knobMode" disabled><option value="0">볼륨 조절</option><option value="1">영상 시간 이동(→·← 키)</option><option value="2">스크롤(마우스 휠)</option></select>
+    <span class="hint" id="knobNow"></span>
+  </div>
+  <p class="hint">노크 5번(처음 값)을 하면 볼륨 → 시간 이동 → 스크롤 → 볼륨 순서로 바뀌고, 초록 LED가 1·2·3번 깜빡입니다. 노크로 바꾼 기능은 전원을 끄면 위에서 정한 시작 기능으로 돌아갑니다. 시간 이동은 영상 창이 선택돼 있을 때만 듣습니다(유튜브는 한 칸에 5초).</p>
+  <div class="row">
+    <label for="step">키 1번(볼륨 한 칸·5초 이동·스크롤 한 칸)마다 돌릴 각도</label>
     <input type="number" id="step" min="2" max="90" step="0.01" disabled> <span>°</span>
   </div>
   <p class="hint" id="stepInfo">540°(한 바퀴 반)를 돌리면 볼륨 키를 몇 번 보내는지 여기에 나옵니다.</p>
@@ -155,6 +162,11 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <button data-step="10.8" disabled>Windows 맞춤 10.8° (50칸)</button>
   </div>
   <div class="row"><label><input type="checkbox" id="reverse" disabled> 방향 반대로(시계 방향 = 내림)</label></div>
+  <div class="row">
+    <label for="turnDeg">노크를 막는 최소 회전 각도</label>
+    <input type="number" id="turnDeg" min="0.1" max="5" step="0.1" disabled style="width:80px"> <span>°</span>
+  </div>
+  <p class="hint">노브가 이만큼 움직이면 세던 노크를 버리고, 멈춘 뒤 1초 동안 노크를 받지 않습니다. 작을수록 노브를 살짝만 건드려도 노크가 막힙니다(센서 한 칸 약 0.09°). 노크가 가끔 안 먹으면 0.3~0.5°로 올려 보세요.</p>
   <div class="row" style="margin-top:14px">
     <button id="apply" disabled>적용(시험해 보기)</button>
     <button class="primary" id="save" disabled>보드에 저장</button>
@@ -218,6 +230,8 @@ function refresh() {
   $('connect').disabled = !supported || phase !== 'idle';
   $('disconnect').disabled = !open;
   [$('apply'), $('save'), $('default'), $('step'), $('reverse'), ...presets].forEach(el => { el.disabled = !open || working; });
+  const v24 = open && board && board.knob_mode !== undefined;
+  [$('knobMode'), $('turnDeg'), $('act5'), $('win5')].forEach(el => { el.disabled = !v24 || working; });
   const knockOK = open && board && board.gain !== undefined;
   [$('gain'), $('thrIn'), $('filter')].forEach(el => { el.disabled = !knockOK || working; });
   const mapOK = open && board && board.act2 !== undefined;
@@ -254,6 +268,7 @@ function fillForm() {   // 사용자가 고치는 중이거나 보내는 중이�
   if (board.filter !== undefined) $('filter').checked = board.filter;
   if (board.act2 !== undefined) { $('act2').value = board.act2; $('act3').value = board.act3; $('act4').value = board.act4; $('repFrom').value = board.rep_from; $('repAct').value = board.rep_act; mapExample(); }
   if (board.win2 !== undefined) { $('win2').value = board.win2; $('win3').value = board.win3; $('win4').value = board.win4; }
+  if (board.knob_mode !== undefined) { $('knobMode').value = board.knob_mode; $('turnDeg').value = (board.turn_deg10 / 10).toFixed(1); $('act5').value = board.act5; $('win5').value = board.win5; }
   if (board.gain !== undefined) { $('gain').value = board.gain; $('gainVal').textContent = '×' + board.gain; $('thrIn').value = board.threshold_mv; }
   showStepInfo();
 }
@@ -278,6 +293,7 @@ function handle(c, text) {
     setText('magnet', msg.magnet ? '정상' : '확인 필요', msg.magnet ? 'good' : 'bad');
     setText('ble', msg.ble === 'connected' ? 'PC에 연결됨' : '연결 기다리는 중', msg.ble === 'connected' ? 'good' : 'wait');
     $('steps').textContent = msg.steps;
+    if (msg.knob_now !== undefined) $('knobNow').textContent = '지금: ' + KNOB_MODES[msg.knob_now];
     if (msg.vbat_mv !== undefined) setText('bat', msg.usb ? `${(msg.vbat_mv / 1000).toFixed(2)}V · USB 연결(충전 중이면 높게 나옴)` : `${msg.bat_pct}% · ${(msg.vbat_mv / 1000).toFixed(2)}V`, msg.usb ? 'wait' : msg.bat_pct < 20 ? 'bad' : 'good');
   } else if (msg.type === 'volume') {
     $('steps').textContent = msg.steps;
@@ -324,13 +340,18 @@ function handle(c, text) {
     $('lastAction').textContent = `노크 ${msg.count}번째 → ${ACTIONS[Number($('repAct').value)] || msg.action} ${msg.sent > 1 ? '×' + msg.sent : ''} (바로 보냄)`;
     $('lastAction').classList.add('flash'); setTimeout(() => $('lastAction').classList.remove('flash'), 300);
     log(text);
+  } else if (msg.type === 'knob_mode') {   // 노크로 노브 기능을 바꿈
+    $('knobNow').textContent = '지금: ' + KNOB_MODES[msg.mode];
+    $('lastAction').textContent = `노브 기능 → ${KNOB_MODES[msg.mode]}`;
+    $('lastAction').classList.add('flash'); setTimeout(() => $('lastAction').classList.remove('flash'), 600);
+    log(text);
   } else if (msg.type === 'knock_reject') {
     graph.mark('reject'); log(text);
     $('lastAction').textContent = `걸러냄: 너무 긴 흔들림 (세기 ${msg.peak_mv})`;
   } else if (msg.type === 'knock_action' || msg.type === 'knock_drop') {
     $('kcount').textContent = 0;
     if (msg.type === 'knock_action') {
-      const name = { none: '없음(무시)', play_pause: '재생/일시정지', mute: '음소거', vol_up: '볼륨 올림', vol_down: '볼륨 내림', next: '다음 곡', prev: '이전 곡', yt_fwd10: '10초 앞', yt_back10: '10초 뒤', yt_play: '유튜브 재생/정지', arrow_right: '→', arrow_left: '←', space: '스페이스' }[msg.action] || msg.action;
+      const name = { none: '없음(무시)', play_pause: '재생/일시정지', mute: '음소거', vol_up: '볼륨 올림', vol_down: '볼륨 내림', next: '다음 곡', prev: '이전 곡', yt_fwd10: '10초 앞', yt_back10: '10초 뒤', yt_play: '유튜브 재생/정지', arrow_right: '→', arrow_left: '←', space: '스페이스', knob_mode: '노브 기능 전환' }[msg.action] || msg.action;
       $('lastAction').textContent = `노크 ${msg.count}번 → ${name}${msg.times > 1 ? ' ×' + msg.times : ''}`;
       $('lastAction').classList.add('flash'); setTimeout(() => $('lastAction').classList.remove('flash'), 600);
     }
@@ -439,7 +460,12 @@ async function run(kind) {
       lines.push(`SET gain ${g}`, `SET threshold_mv ${t}`);
       if (board.filter !== undefined) lines.push(`SET filter ${$('filter').checked ? 1 : 0}`);
       if (board.act2 !== undefined) lines.push(`SET act2 ${$('act2').value}`, `SET act3 ${$('act3').value}`, `SET act4 ${$('act4').value}`, `SET rep_from ${$('repFrom').value}`, `SET rep_act ${$('repAct').value}`);
-      if (board.win2 !== undefined) for (const k of ['win2', 'win3', 'win4']) { const w = Number($(k).value); if (!(Number.isInteger(w) && w >= 200 && w <= 3000)) { note = { text: '✗ 노크 시간은 200~3000ms 정수로 넣으세요.', cls: 'bad' }; refresh(); return; } lines.push(`SET ${k} ${w}`); }
+      if (board.knob_mode !== undefined) {   // C09 v24 이상: 5번 노크·노브 기능·회전 기준
+        const td = Math.round(Number($('turnDeg').value) * 10);
+        if (!(td >= 1 && td <= 50)) { note = { text: '✗ 최소 회전 각도는 0.1~5.0° 사이로 넣으세요.', cls: 'bad' }; refresh(); return; }
+        lines.push(`SET act5 ${$('act5').value}`, `SET knob_mode ${$('knobMode').value}`, `SET turn_deg10 ${td}`);
+      }
+      if (board.win2 !== undefined) for (const k of (board.knob_mode !== undefined ? ['win2', 'win3', 'win4', 'win5'] : ['win2', 'win3', 'win4'])) { const w = Number($(k).value); if (!(Number.isInteger(w) && w >= 200 && w <= 3000)) { note = { text: '✗ 노크 시간은 200~3000ms 정수로 넣으세요.', cls: 'bad' }; refresh(); return; } lines.push(`SET ${k} ${w}`); }
     }
     if (kind === 'save') lines.push('SAVE');
   }
@@ -558,7 +584,8 @@ document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () =>
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t === b));
   document.querySelectorAll('.tabpane').forEach(p => { p.hidden = p.id !== 'tab-' + b.dataset.tab; });
 }));
-const ACTIONS = ['없음', '재생/일시정지', '음소거', '볼륨 올림', '볼륨 내림', '다음 곡', '이전 곡', '유튜브 10초 앞(L)', '유튜브 10초 뒤(J)', '유튜브 재생/정지(K)', '→ 키(5초 앞)', '← 키(5초 뒤)', '스페이스'];
+const ACTIONS = ['없음', '재생/일시정지', '음소거', '볼륨 올림', '볼륨 내림', '다음 곡', '이전 곡', '유튜브 10초 앞(L)', '유튜브 10초 뒤(J)', '유튜브 재생/정지(K)', '→ 키(5초 앞)', '← 키(5초 뒤)', '스페이스', '노브 기능 전환'];
+const KNOB_MODES = ['볼륨 조절', '영상 시간 이동', '스크롤'];
 document.querySelectorAll('select.act').forEach(sel => { sel.innerHTML = ACTIONS.map((a, i) => `<option value="${i}">${a}</option>`).join(''); sel.addEventListener('change', () => { edited(); mapExample(); }); });
 $('repFrom').innerHTML = '<option value="0">끔</option>' + [2,3,4,5,6,7,8,9,10].map(n => `<option value="${n}">${n}</option>`).join('');
 $('repFrom').addEventListener('change', () => { edited(); mapExample(); });
@@ -577,6 +604,8 @@ $('cal').addEventListener('click', async () => {
 });
 $('step').addEventListener('input', edited);
 $('reverse').addEventListener('change', edited);
+$('knobMode').addEventListener('change', edited);
+$('turnDeg').addEventListener('input', edited);
 function preview() {   // 적용 전에도 그래프에 새 문턱(빨간 점선)과 새 감도로 키운 신호를 바로 보여 준다
   const t = Number($('thrIn').value);
   if (t > 0) graph.threshold = t;
