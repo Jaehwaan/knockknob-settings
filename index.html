@@ -130,6 +130,8 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <label for="followPct">약한 노크 보정 문턱</label>
     <input type="number" id="followPct" min="30" max="100" step="5" disabled style="width:80px"> <span>% (문턱 대비, 100 = 끔)</span>
   </div>
+  <div class="row" style="margin-top:4px"><label><input type="checkbox" id="fixSingle" disabled> 한 번 → 두 번 보정도 하기</label></div>
+  <p class="hint">두·세·네·다섯 번 중 하나가 약해 하나 적게 잡힐 때 고칩니다. 한 번 → 두 번은 박자 기준이 없어 문턱의 75% 이상인 후보만 쓰지만, 잘못 고치면 재생/일시정지가 나가므로 거슬리면 끄세요.</p>
   <p class="hint">세 번 중 하나가 약해 두 번으로 잡힐 때 고칩니다. 문턱보다 약하지만 이 높이를 넘고 <b>갑자기 솟은</b> 신호가 박자에 맞는 자리(첫 노크 앞·가운데·마지막 노크 뒤)에 있으면 한 번 더 친 것으로 봅니다. 두 번이 세 번으로 잘못 고쳐지면 올리고, 약한 노크가 계속 빠지면 내립니다. 그래프의 보라 선이 후보입니다. 자동 맞춤이 정해 줍니다.</p>
   <div class="row" style="margin-top:8px"><label><input type="checkbox" id="filter" disabled checked> 자동 잡음 필터(권장)</label></div>
   <p class="hint">켜 두면: 주변 진동(타자 등)을 계속 학습해 문턱을 저절로 올리고, 0.8초 넘게 이어지는 흔들림은 노크로 세지 않습니다. 노크 판정은 전자드럼 트리거 방식입니다 — 시작 뒤 0.003초 안의 최고값으로 바로 세고, 직전 노크의 잔울림 곡선 아래 출렁임과 마스크 시간 안의 재튐은 무시해서 빠른 연속 노크도 하나씩 셉니다. 빨간 점선이 움직이는 것은 이 필터 때문입니다.</p>
@@ -246,6 +248,7 @@ function refresh() {
   [$('gain'), $('thrIn'), $('filter')].forEach(el => { el.disabled = !knockOK || working; });
   $('ringHalf').disabled = !(open && board && board.ring_half_ms !== undefined) || working;
   $('followPct').disabled = !(open && board && board.follow_pct !== undefined) || working;
+  $('fixSingle').disabled = !(open && board && board.fix_single !== undefined) || working;
   const mapOK = open && board && board.act2 !== undefined;
   [$('act2'), $('act3'), $('act4'), $('repFrom'), $('repAct'), $('applyMap'), $('saveMap')].forEach(el => { el.disabled = !mapOK || working; });
   const winOK = open && board && board.win2 !== undefined;
@@ -282,6 +285,7 @@ function fillForm() {   // 사용자가 고치는 중이거나 보내는 중이�
   if (board.win2 !== undefined) { $('win2').value = board.win2; $('win3').value = board.win3; $('win4').value = board.win4; }
   if (board.ring_half_ms !== undefined) $('ringHalf').value = board.ring_half_ms;
   if (board.follow_pct !== undefined) $('followPct').value = board.follow_pct;
+  if (board.fix_single !== undefined) $('fixSingle').checked = !!board.fix_single;
   if (board.knob_mode !== undefined) { $('knobMode').value = board.knob_mode; $('turnDeg').value = (board.turn_deg10 / 10).toFixed(1); $('act5').value = board.act5; $('win5').value = board.win5; }
   if (board.gain !== undefined) { $('gain').value = board.gain; $('gainVal').textContent = '×' + board.gain; $('thrIn').value = board.threshold_mv; }
   showStepInfo();
@@ -494,6 +498,7 @@ async function run(kind) {
         if (!(Number.isInteger(fp) && fp >= 30 && fp <= 100)) { note = { text: '✗ 약한 노크 보정 문턱은 30~100 정수(%)로 넣으세요.', cls: 'bad' }; refresh(); return; }
         lines.push(`SET follow_pct ${fp}`);
       }
+      if (board.fix_single !== undefined) lines.push(`SET fix_single ${$('fixSingle').checked ? 1 : 0}`);   // C09 v27 이상
       if (board.win2 !== undefined) for (const k of (board.knob_mode !== undefined ? ['win2', 'win3', 'win4', 'win5'] : ['win2', 'win3', 'win4'])) { const w = Number($(k).value); if (!(Number.isInteger(w) && w >= 200 && w <= 3000)) { note = { text: '✗ 노크 시간은 200~3000ms 정수로 넣으세요.', cls: 'bad' }; refresh(); return; } lines.push(`SET ${k} ${w}`); }
     }
     if (kind === 'save') lines.push('SAVE');
@@ -645,6 +650,7 @@ $('thrIn').addEventListener('input', () => { edited(); preview(); });
 $('filter').addEventListener('change', edited);
 $('ringHalf').addEventListener('input', edited);
 $('followPct').addEventListener('input', edited);
+$('fixSingle').addEventListener('change', edited);
 presets.forEach(b => b.addEventListener('click', () => { $('step').value = b.dataset.step; edited(); }));
 refresh();
 </script>
