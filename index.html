@@ -77,7 +77,7 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <button class="primary" id="connect">보드 연결(USB)</button>
     <button id="disconnect" disabled>USB 연결 끊기</button>
   </div>
-  <p class="hint">목록이 뜨면 XIAO(또는 USB 직렬 장치)를 고르고 ‘연결’을 누릅니다. 다른 프로그램이 같은 포트를 쓰고 있으면 열리지 않습니다.<br>‘USB 연결 끊기’는 이 페이지와 보드 사이만 끊습니다. 블루투스 키보드 연결은 그대로입니다 — 다른 PC로 옮기려면 지금 PC의 블루투스를 끄세요.</p>
+  <p class="hint">USB-C 케이블로 노크노브를 이 PC에 꽂은 뒤 누르세요. 목록에는 블루투스 이름(KnockKnob-T)이 아니라 <b>XIAO nRF52840</b>으로 나옵니다 — 고르고 ‘연결’을 누릅니다. 목록이 비어 있으면 케이블이 충전 전용인지, 다른 USB 포트인지 확인하고 <a href="#" id="connectAll">모든 장치 보기</a>로 다시 찾아보세요. 다른 프로그램이 같은 포트를 쓰고 있으면 열리지 않습니다.<br>‘USB 연결 끊기’는 이 페이지와 보드 사이만 끊습니다. 블루투스 키보드 연결은 그대로입니다 — 다른 PC로 옮기려면 지금 PC의 블루투스를 끄세요.</p>
   <div class="chips">
     <div class="chip"><span>USB</span><strong id="usb" class="bad">연결 안 됨</strong></div>
     <div class="chip"><span>자석</span><strong id="magnet">—</strong></div>
@@ -447,11 +447,12 @@ function teardown(c, reason) {
   })();
   return c.closing;
 }
-async function connect() {
+async function connect(all) {
   if (!supported || phase !== 'idle') return;
   phase = 'connecting'; note = null; refresh();
   let port;
-  try { port = await navigator.serial.requestPort(); }
+  // 12/17: 목록에 노크노브(Seeed XIAO, USB 제조사 번호 0x2886)만 보이게 한다. ‘모든 장치 보기’는 거르지 않는다.
+  try { port = await navigator.serial.requestPort(all ? {} : { filters: [{ usbVendorId: 0x2886 }] }); }
   catch (_) { phase = 'idle'; refresh(); return; }   // 목록에서 취소
   try { await port.open({ baudRate: 115200 }); }
   catch (e) {
@@ -577,7 +578,8 @@ function edited() { dirty = true; note = null; showStepInfo(); refresh(); }
 if (!supported) $('unsupported').style.display = 'block';
 else navigator.serial.addEventListener('disconnect', e => { if (conn && e.target === conn.port) teardown(conn, 'USB가 빠졌습니다.'); });
 addEventListener('unhandledrejection', e => log('처리하지 못한 오류: ' + (e.reason && e.reason.message || e.reason)));
-$('connect').addEventListener('click', () => { connect(); });
+$('connect').addEventListener('click', () => { connect(false); });
+$('connectAll').addEventListener('click', e => { e.preventDefault(); connect(true); });
 $('disconnect').addEventListener('click', () => { if (conn) teardown(conn); });
 $('apply').addEventListener('click', () => { run('apply'); });
 $('save').addEventListener('click', () => { run('save'); });
