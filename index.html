@@ -121,6 +121,11 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <label for="thrIn">문턱</label>
     <input type="number" id="thrIn" min="3" max="1000" step="1" disabled> <span>mV</span>
   </div>
+  <div class="row" style="margin-top:8px">
+    <label for="ringHalf">잔울림 반감 시간</label>
+    <input type="number" id="ringHalf" min="0" max="300" step="5" disabled style="width:80px"> <span>ms</span>
+  </div>
+  <p class="hint">앞 노크의 세기가 이 시간마다 절반으로 줄어드는 선을 그어, 그 선보다 약한 다음 신호는 잔울림으로 보고 세지 않습니다. 세게 친 노크가 2번·3번으로 더 세지면 올리고, 빠르게 친 약한 노크가 빠지면 내립니다. 0이면 끕니다. 자동 맞춤이 정해 줍니다.</p>
   <div class="row" style="margin-top:8px"><label><input type="checkbox" id="filter" disabled checked> 자동 잡음 필터(권장)</label></div>
   <p class="hint">켜 두면: 주변 진동(타자 등)을 계속 학습해 문턱을 저절로 올리고, 0.8초 넘게 이어지는 흔들림은 노크로 세지 않습니다. 노크 판정은 전자드럼 트리거 방식입니다 — 시작 뒤 0.003초 안의 최고값으로 바로 세고, 직전 노크의 잔울림 곡선 아래 출렁임과 마스크 시간 안의 재튐은 무시해서 빠른 연속 노크도 하나씩 셉니다. 빨간 점선이 움직이는 것은 이 필터 때문입니다.</p>
   <div class="row" style="margin-top:10px"><button id="applyKnock" disabled>적용(시험)</button><button class="primary" id="saveKnock2" disabled>보드에 저장</button></div>
@@ -234,6 +239,7 @@ function refresh() {
   [$('knobMode'), $('turnDeg'), $('act5'), $('win5')].forEach(el => { el.disabled = !v24 || working; });
   const knockOK = open && board && board.gain !== undefined;
   [$('gain'), $('thrIn'), $('filter')].forEach(el => { el.disabled = !knockOK || working; });
+  $('ringHalf').disabled = !(open && board && board.ring_half_ms !== undefined) || working;
   const mapOK = open && board && board.act2 !== undefined;
   [$('act2'), $('act3'), $('act4'), $('repFrom'), $('repAct'), $('applyMap'), $('saveMap')].forEach(el => { el.disabled = !mapOK || working; });
   const winOK = open && board && board.win2 !== undefined;
@@ -268,6 +274,7 @@ function fillForm() {   // 사용자가 고치는 중이거나 보내는 중이�
   if (board.filter !== undefined) $('filter').checked = board.filter;
   if (board.act2 !== undefined) { $('act2').value = board.act2; $('act3').value = board.act3; $('act4').value = board.act4; $('repFrom').value = board.rep_from; $('repAct').value = board.rep_act; mapExample(); }
   if (board.win2 !== undefined) { $('win2').value = board.win2; $('win3').value = board.win3; $('win4').value = board.win4; }
+  if (board.ring_half_ms !== undefined) $('ringHalf').value = board.ring_half_ms;
   if (board.knob_mode !== undefined) { $('knobMode').value = board.knob_mode; $('turnDeg').value = (board.turn_deg10 / 10).toFixed(1); $('act5').value = board.act5; $('win5').value = board.win5; }
   if (board.gain !== undefined) { $('gain').value = board.gain; $('gainVal').textContent = '×' + board.gain; $('thrIn').value = board.threshold_mv; }
   showStepInfo();
@@ -319,6 +326,7 @@ function handle(c, text) {
         + `조용할 때 ${msg.quiet} · 생활 진동 ${msg.activity90}(최고 ${msg.activity_max}, ${msg.activity_n}번) · 약한 노크 ${msg.weak_med} · 강한 노크 ${msg.strong_med}<br>`
         + (msg.weak_ok ? '약한 노크도 인정합니다.' : '<span class="bad">약한 노크는 생활 진동과 비슷해서 인정하지 않도록 맞췄습니다(보통 이상 세기로 노크).</span>') + '<br>'
         + `두 번 ${msg.double_ok}/3 · 세 번 ${msg.triple_ok}/3 · 다섯 번 ${msg.five_ok}/2 정확히 잡힘 · 연속 간격 ${msg.gap_min}~${msg.gap_max}ms → 잔울림 곡선 ${msg.ring_ms}ms · 마스크 ${msg.hold_ms}ms · 확정 대기 ${msg.wait_ms}ms<br>`
+        + (msg.ring_half_ms !== undefined ? `잔울림 반감 ${msg.ring_half_ms}ms(필요 ${msg.ring_need} · 한계 ${msg.ring_allow < 0 ? '없음' : msg.ring_allow})${msg.ring_conflict ? ' <span class="bad">— 세게 친 노크의 울림과 빠른 연속 노크가 겹쳐 연속 노크를 우선했습니다. 너무 세게 치지 마세요.</span>' : ''} · 시간창 2번 ${msg.win2} · 3번 ${msg.win3} · 4번 ${msg.win4} · 5번 ${msg.win5}ms<br>` : '')
         + '마음에 들면 ‘결과를 보드에 저장’';
       st.className = 'good'; dirty = false;
     } else if (msg.phase === 'fail') {
@@ -347,7 +355,7 @@ function handle(c, text) {
     log(text);
   } else if (msg.type === 'knock_reject') {
     graph.mark('reject'); log(text);
-    $('lastAction').textContent = `걸러냄: 너무 긴 흔들림 (세기 ${msg.peak_mv})`;
+    $('lastAction').textContent = msg.why === 'ring' ? `걸러냄: 앞 노크의 잔울림 (세기 ${msg.peak_mv}, ${msg.after_ms}ms 뒤)` : `걸러냄: 너무 긴 흔들림 (세기 ${msg.peak_mv})`;
   } else if (msg.type === 'knock_action' || msg.type === 'knock_drop') {
     $('kcount').textContent = 0;
     if (msg.type === 'knock_action') {
@@ -464,6 +472,11 @@ async function run(kind) {
         const td = Math.round(Number($('turnDeg').value) * 10);
         if (!(td >= 1 && td <= 50)) { note = { text: '✗ 최소 회전 각도는 0.1~5.0° 사이로 넣으세요.', cls: 'bad' }; refresh(); return; }
         lines.push(`SET act5 ${$('act5').value}`, `SET knob_mode ${$('knobMode').value}`, `SET turn_deg10 ${td}`);
+      }
+      if (board.ring_half_ms !== undefined) {   // C09 v25 이상: 잔울림 반감 시간
+        const rh = Number($('ringHalf').value);
+        if (!(Number.isInteger(rh) && rh >= 0 && rh <= 300)) { note = { text: '✗ 잔울림 반감 시간은 0~300 정수(ms)로 넣으세요.', cls: 'bad' }; refresh(); return; }
+        lines.push(`SET ring_half_ms ${rh}`);
       }
       if (board.win2 !== undefined) for (const k of (board.knob_mode !== undefined ? ['win2', 'win3', 'win4', 'win5'] : ['win2', 'win3', 'win4'])) { const w = Number($(k).value); if (!(Number.isInteger(w) && w >= 200 && w <= 3000)) { note = { text: '✗ 노크 시간은 200~3000ms 정수로 넣으세요.', cls: 'bad' }; refresh(); return; } lines.push(`SET ${k} ${w}`); }
     }
@@ -614,6 +627,7 @@ function preview() {   // 적용 전에도 그래프에 새 문턱(빨간 점선
 $('gain').addEventListener('input', () => { $('gainVal').textContent = '×' + $('gain').value; edited(); preview(); });
 $('thrIn').addEventListener('input', () => { edited(); preview(); });
 $('filter').addEventListener('change', edited);
+$('ringHalf').addEventListener('input', edited);
 presets.forEach(b => b.addEventListener('click', () => { $('step').value = b.dataset.step; edited(); }));
 refresh();
 </script>
