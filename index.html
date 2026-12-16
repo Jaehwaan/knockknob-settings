@@ -406,7 +406,7 @@ function handle(c, text) {
     $('kcount').textContent = 0;
     if (msg.type === 'knock_action') {
       const name = { none: '없음(무시)', play_pause: '재생/일시정지', mute: '음소거', vol_up: '볼륨 올림', vol_down: '볼륨 내림', next: '다음 곡', prev: '이전 곡', yt_fwd10: '10초 앞', yt_back10: '10초 뒤', yt_play: '유튜브 재생/정지', arrow_right: '→', arrow_left: '←', space: '스페이스', knob_mode: '노브 기능 전환' }[msg.action] || msg.action;
-      const fixedName = { first: '약한 첫 노크', middle: '약한 가운데 노크', last: '약한 마지막 노크' }[msg.fixed];
+      const fixedName = msg.fixed ? msg.fixed.split('+').map(f => ({ first: '약한 첫 노크', middle: '약한 가운데 노크', last: '약한 마지막 노크' }[f] || f)).join('·') : '';   // v29: 최대 2개(예: middle+last)
       $('lastAction').textContent = `노크 ${msg.count}번 → ${name}${msg.times > 1 ? ' ×' + msg.times : ''}${fixedName ? ` (${fixedName}를 더해 보정)` : ''}`;
       $('lastAction').classList.add('flash'); setTimeout(() => $('lastAction').classList.remove('flash'), 600);
     }
