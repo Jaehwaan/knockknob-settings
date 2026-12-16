@@ -62,6 +62,10 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
 .dots span{width:22px;height:22px;border-radius:50%;border:2px solid var(--rule);font-size:11px;display:flex;align-items:center;justify-content:center}
 .dots span.hit{background:var(--green);border-color:var(--green);color:#fff}
 .dots span.miss{background:#999;border-color:#999;color:#fff}
+[hidden]{display:none!important}
+#unsupported{color:inherit;border-color:var(--rule);background:var(--pale)}
+.guide{margin:6px 0 8px;padding-left:22px}.guide li{margin:4px 0;line-height:1.5}
+.gtable{width:100%;border-collapse:collapse;margin:6px 0}.gtable th,.gtable td{border:1px solid var(--rule);padding:6px 8px;text-align:left;vertical-align:top}.gtable th{background:var(--pale);white-space:nowrap;width:1%}
 </style>
 </head>
 <body>
@@ -69,7 +73,30 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
 <h1>KnockKnob 설정</h1>
 <p class="lead">USB 케이블로 보드를 연결해 노브 설정을 바꾸고 보드에 저장합니다. 평소에는 블루투스 키보드로만 씁니다.</p>
 
-<div class="notice" id="unsupported">이 브라우저는 USB 연결(Web Serial)을 지원하지 않습니다. PC의 <b>Chrome</b> 또는 <b>Edge</b>에서 이 파일을 여세요(Safari·아이폰은 안 됨).</div>
+<div class="notice" id="unsupported">
+  <b>휴대폰·Safari에서는 사용 안내만 볼 수 있습니다.</b> 설정 바꾸기는 USB로 보드와 연결해야 해서 <b>PC의 Chrome 또는 Edge</b>에서만 됩니다(아이폰·Safari는 브라우저가 USB 연결을 막아 둠).
+  <div class="row" style="margin-top:8px"><button id="shareLink">PC로 주소 보내기(공유)</button><button id="copyLink">주소 복사</button></div>
+  <p class="hint" id="copyState" style="margin:4px 0 0"></p>
+</div>
+<section id="mobileGuide" hidden>
+  <h2>노크노브 사용 안내</h2>
+  <p>책상 노크와 금속 노브로 PC를 조작하는 블루투스 입력 장치입니다.</p>
+  <ol class="guide">
+    <li>옆면의 작은 스위치를 켭니다.</li>
+    <li>PC의 블루투스 설정에서 <b>KnockKnob-T</b>를 연결합니다(키보드로 표시됨).</li>
+    <li>노브를 돌리면 볼륨이 바뀝니다. 시계 방향 = 크게.</li>
+    <li>책상을 두드립니다(노크 사이 약 0.2~0.4초).</li>
+  </ol>
+  <table class="gtable"><tr><th>노크 2번</th><td>재생 / 일시정지</td></tr><tr><th>노크 3번</th><td>음소거</td></tr><tr><th>노크 4번</th><td>스페이스 키</td></tr><tr><th>노크 5번</th><td>노브 기능 바꾸기(볼륨 → 영상 시간 이동 → 스크롤, 초록 불빛 1·2·3번)</td></tr></table>
+  <p class="hint">1번 노크와 노브를 돌린 직후 1초 동안의 노크는 무시합니다. 충전은 스위치를 켠 채 USB-C로 합니다.</p>
+  <h2 style="margin-top:14px">설정 바꾸기(PC에서)</h2>
+  <ol class="guide">
+    <li>USB-C 케이블로 노크노브를 PC에 연결합니다.</li>
+    <li>PC의 Chrome·Edge에서 이 주소를 엽니다: <b>jaehwaan.github.io/knockknob-settings</b></li>
+    <li>‘보드 연결(USB)’ → 목록의 <b>XIAO nRF52840</b> → ‘연결’.</li>
+    <li>노크 탭의 ‘자동 맞춤’으로 책상에 맞추고 ‘보드에 저장’.</li>
+  </ol>
+</section>
 
 <section>
   <h2>1. 보드 연결</h2>
@@ -575,7 +602,17 @@ function drawGraph() {
 requestAnimationFrame(drawGraph);
 
 function edited() { dirty = true; note = null; showStepInfo(); refresh(); }
-if (!supported) $('unsupported').style.display = 'block';
+if (!supported) {   // 휴대폰·Safari: 사용 안내를 위에 보이고 주소를 PC로 보낼 수 있게 한다
+  $('unsupported').style.display = 'block'; $('mobileGuide').hidden = false;
+  document.querySelectorAll('main > section, main > .tabs, main > .tabpane, main > div > section').forEach(el => { if (el.id !== 'mobileGuide') el.hidden = true; });   // PC 전용 화면은 숨김
+  const link = location.origin + location.pathname;
+  if (!navigator.share) $('shareLink').hidden = true;
+  $('shareLink').addEventListener('click', () => navigator.share({ title: 'KnockKnob 설정', text: 'PC의 Chrome·Edge에서 여세요', url: link }).catch(() => {}));
+  $('copyLink').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(link); $('copyState').textContent = '복사했습니다: ' + link; }
+    catch (_) { $('copyState').textContent = '주소: ' + link; }
+  });
+}
 else navigator.serial.addEventListener('disconnect', e => { if (conn && e.target === conn.port) teardown(conn, 'USB가 빠졌습니다.'); });
 addEventListener('unhandledrejection', e => log('처리하지 못한 오류: ' + (e.reason && e.reason.message || e.reason)));
 $('connect').addEventListener('click', () => { connect(false); });
