@@ -83,7 +83,7 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
     <div class="chip"><span>블루투스 키보드</span><strong id="ble">—</strong></div>
     <div class="chip"><span>노브 키 보낸 수(합계)</span><strong id="steps">—</strong></div>
     <div class="chip"><span>배터리</span><strong id="bat">—</strong></div>
-    <div class="chip"><span>맥미니 기록</span><strong id="logState" class="wait">보드 연결 후 표시</strong></div>
+    <div class="chip" id="logChip" hidden><span>맥미니 기록</span><strong id="logState" class="wait">보드 연결 후 표시</strong></div>
   </div>
 </section>
 
@@ -211,9 +211,12 @@ let note = null;                // 진행·오류 표시 { text, cls } — 있�
 
 // 맥미니 기록: 이 페이지를 맥미니에서 열면 보드가 보낸 줄을 1초마다 묶어 맥미니의 기록 서버(127.0.0.1:8767)로 보낸다.
 // 다른 PC에는 그 서버가 없으므로 실패하고 30초마다 다시 확인만 한다(기록 안 함).
+// 12/17: 외부 사람이 열 때 ‘로컬 네트워크 접근’ 허용 창이 뜨지 않도록, 주소에 ?log=1을 붙여 한 번 연 브라우저에서만 기록한다(?log=0이면 끔).
+const LOG_ON = (() => { const q = new URLSearchParams(location.search).get('log'); try { if (q === '1' || q === '0') localStorage.setItem('knockLog', q); return localStorage.getItem('knockLog') === '1'; } catch (_) { return q === '1'; } })();
+if (LOG_ON) document.getElementById('logChip').hidden = false;
 const knockLog = {
   url: 'http://127.0.0.1:8767/log', buf: [], on: null, retryAt: 0, sending: false,
-  add(line) { this.buf.push({ pc_t: Date.now(), line }); if (this.buf.length > 3000) this.buf.splice(0, this.buf.length - 3000); },
+  add(line) { if (!LOG_ON) return; this.buf.push({ pc_t: Date.now(), line }); if (this.buf.length > 3000) this.buf.splice(0, this.buf.length - 3000); },
   async flush() {
     if (this.sending || !this.buf.length || (this.on === false && Date.now() < this.retryAt)) return;
     const batch = this.buf.splice(0, this.buf.length);
