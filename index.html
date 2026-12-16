@@ -229,6 +229,7 @@ select{font:inherit;padding:6px 8px;border:1px solid var(--rule);border-radius:8
 const $ = id => document.getElementById(id);
 const supported = 'serial' in navigator;
 const presets = Array.from(document.querySelectorAll('.presets button'));
+const SAVE_REPLY_MS = 15000;   // 저장(SAVE)만 길게: 12/17 측정 3.5초(블루투스 연결 중, v28 안전 저장)
 const REPLY_MS = 3000;          // 이 시간 안에 보드가 답하지 않으면 실패로 본다
 let conn = null;                // 지금 연결: { port, reader, writer, waiters, closing, ... }
 let phase = 'idle';             // idle | connecting | open | closing
@@ -423,10 +424,10 @@ function answer(c, kind, msg) {   // 그 종류의 답을 기다리는 가장 �
   w.resolve(msg);
 }
 // 한 줄을 보내고 답을 기다린다. writer.write()가 끝난 것은 ‘보냄’일 뿐이고, 처리 결과는 보드의 답으로 판단한다.
-function request(c, line, kind) {
+function request(c, line, kind, ms) {   // 12/17: SAVE는 보드 메모리 쓰기가 블루투스 연결 중 약 3.5초 걸려 15초까지 기다린다
   return new Promise((resolve, reject) => {
     const w = { kind, resolve, reject };
-    w.timer = setTimeout(() => { const i = c.waiters.indexOf(w); if (i >= 0) c.waiters.splice(i, 1); reject(new Error('보드가 답하지 않습니다')); }, REPLY_MS);
+    w.timer = setTimeout(() => { const i = c.waiters.indexOf(w); if (i >= 0) c.waiters.splice(i, 1); reject(new Error('보드가 답하지 않습니다')); }, ms || (line === 'SAVE' ? SAVE_REPLY_MS : REPLY_MS));
     c.waiters.push(w);
     c.writer.write(line + '\n').catch(() => {
       const i = c.waiters.indexOf(w);
@@ -535,7 +536,7 @@ async function run(kind) {
     }
     if (kind === 'save') lines.push('SAVE');
   }
-  working = true; note = { text: kind === 'save' ? '저장하는 중…' : '보내는 중…', cls: 'wait' }; refresh();
+  working = true; note = { text: kind === 'save' ? '저장하는 중…(몇 초 걸립니다)' : '보내는 중…', cls: 'wait' }; refresh();
   try {
     for (const line of lines) {
       const reply = await request(c, line, 'reply');
